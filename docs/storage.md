@@ -33,25 +33,63 @@ The app asks for persistent storage, so the browser does not delete any of it.
 
 ## The data
 
-Think of all data as one JSON document. Each entity is one record of it.
+Think of all data as one JSON document. Each entity is one record of it. Below, `?` marks an
+optional field, and `[T]` a list of `T`.
 
 <!-- prettier-ignore -->
-```ts
-type NutrientValues = { // each optional: omitted is "not given", 0 is a value
-  kcal?: number; protein_g?: number; fat_g?: number;
-  carbs_g?: number; fiber_g?: number; water_ml?: number;
-};
-type NutritionLabel = { is_base_in_ml: boolean; per_100: NutrientValues }; // 1 value or more
-type Food = {
-  id: string; name: string; barcodes: string[]; label: NutritionLabel;
-  units: FoodUnit[]; deleted_at?: string };
-type FoodUnit = { id: string; name: string; amount_in_base: number; deleted_at?: string };
-type Meal = { id: string; consumed_at: string; ingredients: Ingredient[]; deleted_at?: string };
-type Ingredient = { food_id: string; unit_id?: string; amount: number }; // no unit_id: in base
-type Goals = { daily: Goal[] }; // one record; set_at increases
-type Goal = { set_at: string; per_day: NutrientValues }; // {}: no goals from that day on
-type Settings = { quick_buttons: QuickButton[] }; // one record
-type QuickButton = { label: string } & (Ingredient | {}); // a food, or empty
+```yaml
+NutrientValues:            # omitted is "not given", 0 is a value
+  kcal?: number
+  protein_g?: number
+  fat_g?: number
+  carbs_g?: number
+  fiber_g?: number
+  water_ml?: number
+
+NutritionLabel:
+  is_base_in_ml: boolean
+  per_100: NutrientValues  # 1 value or more
+
+Food:
+  id: string
+  name: string
+  barcodes: [string]
+  label: NutritionLabel
+  units: [FoodUnit]        # in picker order, after the base
+  deleted_at?: string
+
+FoodUnit:
+  id: string
+  name: string
+  amount_in_base: number
+  deleted_at?: string
+
+Meal:
+  id: string
+  consumed_at: string
+  ingredients: [Ingredient]
+  deleted_at?: string
+
+Ingredient:
+  food_id: string
+  unit_id?: string         # one of the food's units; omitted: in the base
+  amount: number
+
+Goals:                     # one record
+  daily: [Goal]            # set_at increases
+
+Goal:
+  set_at: string
+  per_day: NutrientValues  # {}: no goals from that day on
+
+Settings:                  # one record
+  quick_buttons: [QuickButton]
+
+QuickButton:               # food_id and amount: both or none
+  label: string
+  food_id?: string
+  unit_id?: string         # only with food_id
+  amount?: number
 ```
 
 - **Names:** stored fields are snake_case. A boolean starts with `is_`. A reference is
