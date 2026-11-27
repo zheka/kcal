@@ -5,15 +5,15 @@ This document is the design of all data that kcal keeps in the browser. Status (
 
 ## What the app keeps, and where
 
-| Data               | Where                                                     | In a backup | Writers              |
-| ------------------ | --------------------------------------------------------- | ----------- | -------------------- |
-| Stored data        | IndexedDB `kcal`: `foods`, `meals`, `goals`, `settings`   | yes         | app windows          |
-| Secrets (API keys) | IndexedDB `kcal`: `secrets`                               | no          | app windows          |
-| Shares (the inbox) | IndexedDB `kcal-share`: `inbox`                           | no          | service worker, app  |
-| Unsaved forms      | memory (`src/ui/drafts.ts`)                               | no          | one window           |
-| Lab data           | IndexedDB `kcal-lab-*`                                    | no          | lab pages            |
-| App files          | Cache Storage (Workbox precache)                          | no          | service worker       |
-| Old stored data    | `localStorage` key `kcal`: not read (see Moving 0.2 data) | —           | versions up to 0.2.x |
+| Data               | Where                                                      | In a backup | Writers              |
+| ------------------ | ---------------------------------------------------------- | ----------- | -------------------- |
+| Stored data        | IndexedDB `kcal`: `foods`, `meals`, `goals`, `settings`    | yes         | app windows          |
+| Secrets (API keys) | IndexedDB `kcal`: `secrets`                                | no          | app windows          |
+| Shares (the inbox) | IndexedDB `kcal-share`: `inbox`                            | no          | service worker, app  |
+| Unsaved forms      | memory (`src/ui/drafts.ts`)                                | no          | one window           |
+| Lab data           | IndexedDB `kcal-lab-*`                                     | no          | lab pages            |
+| App files          | Cache Storage (Workbox precache)                           | no          | service worker       |
+| Old stored data    | `localStorage` key `kcal`: not read (see `convert-0.2.md`) | —           | versions up to 0.2.x |
 
 The app asks for persistent storage, so the browser does not delete any of it.
 
@@ -26,7 +26,8 @@ The app asks for persistent storage, so the browser does not delete any of it.
 3. **A local change names the old and the new state of each entity that it touches.** It
    writes only if the old state is the stored state.
 4. **A child needs its parent:** ingredient and quick button → food (and its unit). A parent
-   edit never makes a child invalid. Thus, each check is local: it reads one record.
+   edit never makes a child invalid. Thus, each check is local: it reads the entity and its
+   parents.
 5. **The user does not delete records.** A delete sets `deleted_at`. The garbage collection
    deletes the record later, when nothing uses it.
 6. **Nothing throws to the screens.** Each call gives a result. The store has no signals.
@@ -103,6 +104,8 @@ QuickButton:               # food_id and amount: both or none
   sets `deleted_at`. Thus, each `unit_id` resolves. Only the garbage collection removes units.
 - **Unit names are unique in their food**, among units that are not deleted: trimmed, case
   ignored. `g` and `ml` are not unit names. An undelete checks this again.
+- **Shapes:** a food has a name, trimmed and not empty. Each amount is more than 0:
+  `amount` and `amount_in_base`. A meal can have no ingredients.
 - **Else nothing is unique but ids.** Food names, barcodes, and foods in a meal can repeat. A
   form shows a hint for a food with the same name and base. A scan that finds two foods shows
   both.
@@ -117,8 +120,9 @@ QuickButton:               # food_id and amount: both or none
 ## Local changes
 
 `apply(old, new)` adds and edits entities. `old` has the touched entities as the user saw them
-(an added entity is not in it). `new` has their new state, and each id of `old`. A delete is
-an edit that sets `deleted_at`. The client makes the ids, so a change can be sent again.
+(an added entity is not in it). `new` has their new state, and each id of `old`. Goals and
+settings are one record each, so they need no id. A delete is an edit that sets `deleted_at`.
+The client makes the ids, so a change can be sent again.
 
 In one transaction, `apply`:
 
@@ -149,7 +153,7 @@ Each is one transaction on all data stores.
   a quick button for 250 ml of it, and an empty quick button.
 - **Garbage collection**, after each start, of what was deleted 7 days ago or more: meals;
   then units that no meal (deleted or not) and no quick button uses (it writes their foods);
-  then foods that no meal and no quick button uses.
+  then foods that no meal (deleted or not) and no quick button uses.
 - **Export** is `read('all')` (below), written as a backup document.
 
 ## Reads
@@ -177,17 +181,7 @@ Then run the garbage collection. Calls wait for the start.
 
 ## Moving 0.2 data
 
-Once only, and not in the app: download a 0.2.0 backup, convert it with
-`scripts/convert-0.2.ts` (node), and import the result. Then delete the script.
-
-- A product becomes one food for each of its bases that something uses; with two, the ml food
-  gets " (ml)" after its name. Values per 1 become `per_100`; `protein` becomes `protein_g`.
-- A product unit goes, with its id, to the food of its base.
-- An ingredient `{food, unit, amount}` becomes `{food_id, unit_id, amount}`; with `g` or `ml`
-  it has no `unit_id`. Quick buttons are converted in the same way. Recipes: the script
-  stops.
-- The latest goal set becomes `goals`. A 0.2 goal has no direction: kcal, fat and carbs go to
-  `at_most`; protein, fiber and water go to `at_least`.
+Once only, by a converted backup: see `convert-0.2.md`.
 
 ## Interfaces
 
@@ -243,6 +237,7 @@ and read rule has a test; the conversion script has one. E2E: blocked storage.
 ## Open
 
 - **Dish:** a named group of ingredients in a meal. Later.
+- **Numbers:** precision and rounding.
 - **Undelete of meals** in the UI. **Totals with values not given** (no `fiber_g`)?
 - **Shares on reload** (`sessionStorage`)?
 - **`backup-format.md` and `design.md`** still tell the 0.2 model. Update them to this one.
