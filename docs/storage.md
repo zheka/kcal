@@ -25,7 +25,7 @@ The app asks for persistent storage, so the browser does not delete any of it.
    its writes. The code in it is synchronous: it waits only for IndexedDB requests.
 3. **A local change names the old and the new state of each entity that it touches.** It
    writes only if the old state is the stored state.
-4. **A child needs its parent:** ingredient and quick button → food (and its unit). A parent
+4. **A child needs its parent:** ingredient and quick button → food unit → food. A parent
    edit never makes a child invalid. Thus, each check is local: it reads the entity and its
    parents.
 5. **The user does not delete records.** A delete sets `deleted_at`. The garbage collection
@@ -56,7 +56,7 @@ Food:
   name: string
   barcodes: [string]
   label: NutritionLabel
-  units: [FoodUnit]        # in picker order, after the base
+  units: [FoodUnit]        # named units, in picker order, after the base
   deleted_at?: string
 
 FoodUnit:
@@ -72,9 +72,8 @@ Meal:
   deleted_at?: string
 
 Ingredient:
-  food_id: string
-  unit_id?: string         # one of the food's units; omitted: in the base
-  amount: number
+  unit_id: string          # a food's id (its base unit) or one of its units' ids
+  amount: number           # in that unit
 
 Goals:                     # one record, per day, for every day
   at_least: Nutrients
@@ -83,23 +82,25 @@ Goals:                     # one record, per day, for every day
 Settings:                  # one record
   quick_buttons: [QuickButton]
 
-QuickButton:               # food_id and amount: both or none
+QuickButton:               # unit_id and amount: both or none
   label: string
-  food_id?: string
-  unit_id?: string         # only with food_id
+  unit_id?: string         # as in an ingredient
   amount?: number
 ```
 
 - **Names:** stored fields are snake_case. A boolean starts with `is_`. A reference is
-  `<entity>_id`. Ids are UUIDs that the client makes. Times are UTC, to the millisecond.
+  `<entity>_id`. Ids are UUIDs that the client makes, so they are unique across all foods and
+  units. Times are UTC, to the millisecond.
 - **Base.** A food has one base: g or ml. Its label gives values for 100 of it. Its units give
-  their size in it (`slice`: 30). An ingredient without `unit_id` is in the base. A change of
-  `is_base_in_ml` is a relabel: no number changes. Two bases are two foods ("honey" in g,
-  "honey" in ml).
+  their size in it (`slice`: 30). A change of `is_base_in_ml` is a relabel: no number
+  changes. Two bases are two foods ("honey" in g, "honey" in ml).
+- **The base unit** is not stored. A snapshot makes one for each food: its id is the food's
+  id, its name is `g` or `ml` (from the label), and its size is 1. It is not edited or
+  deleted; it is deleted if its food is.
 - **Food units** are for amounts that repeat (a slice, an egg L, a cup). Anything else is in
   g or ml. A unit is live: a new size changes each meal in it, as the label does. Before Save,
-  the editor shows how many meals use the unit. A new food has no units. A picker shows the
-  base first, then the units in their order.
+  the editor shows how many meals use the unit. A new food has no named units. A picker
+  shows the base unit first, then the named units in their order.
 - **A unit stays.** An edit never removes a unit from its food or changes its id; a delete
   sets `deleted_at`. Thus, each `unit_id` resolves. Only the garbage collection removes units.
 - **Unit names are unique in their food**, among units that are not deleted: trimmed, case
@@ -113,9 +114,10 @@ QuickButton:               # food_id and amount: both or none
   nutrient only with a migration, which deletes its values.
 - **Goals:** a nutrient in `at_least` and `at_most` is a range, with `at_least ≤ at_most`.
   Each number is 0 or more. There are no past goals: a past day shows the current ones.
-- **Indexes:** `foods.barcodes`, `meals.consumed_at`, and `meals.food_ids`. The database
-  writes this last field (the foods of the ingredients) for the index, and removes it on a
-  read. The database version is the schema version.
+- **Indexes:** `foods.barcodes`, `foods.unit_ids`, `meals.consumed_at`, and `meals.unit_ids`.
+  The database writes the `unit_ids` fields (the ids of a food's units; the units of the
+  ingredients) for the indexes, and removes them on a read. The database version is the
+  schema version.
 
 ## Local changes
 
@@ -128,8 +130,9 @@ In one transaction, `apply`:
 
 1. Reads each touched entity. If all are as in `new`: stop with `ok` (the change was written
    before). If one is not as in `old` (absent, if not in `old`): `conflict`.
-2. Reads the parent of each entity in `new` (the food of each ingredient and quick button).
-   If it is not stored and not in `new`: `conflict`. If it lacks the `unit_id`: `invalid`.
+2. Reads the parent of each entity in `new`: for each `unit_id`, the food with that id, or
+   the food with that unit (`foods.unit_ids`). If it is not stored and not in `new`:
+   `conflict`.
 3. Checks the shape of each entity in `new`, and that a food keeps each stored unit and its
    id. If a check fails: `invalid`.
 4. Writes `new`.
@@ -153,7 +156,7 @@ Each is one transaction on all data stores.
   a quick button for 250 ml of it, and an empty quick button.
 - **Garbage collection**, after each start, of what was deleted 7 days ago or more: meals;
   then units that no meal (deleted or not) and no quick button uses (it writes their foods);
-  then foods that no meal (deleted or not) and no quick button uses.
+  then foods whose units (the base too) no meal (deleted or not) and no quick button uses.
 - **Export** is `read('all')` (below), written as a backup document.
 
 ## Reads
@@ -166,7 +169,8 @@ foods and units) and the meals of the query. Thus, each reference in it resolves
   form asks for its meal and the last 30 days (recent foods, last amounts) in one read.
 - The store keeps no data. A screen reads when it opens, and holds its snapshot. Another
   window's write shows after the next read here; a write from an old snapshot gets `conflict`.
-- Values from a snapshot (the food table, totals) are calculated once for each snapshot.
+- Values from a snapshot are calculated once for each snapshot: the units by id (with the
+  base units), the food table, totals. The food records stay as stored.
 
 ## Start and failures
 
