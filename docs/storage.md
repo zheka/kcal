@@ -75,13 +75,9 @@ Ingredient:
   unit_id?: string         # one of the food's units; omitted: in the base
   amount: number
 
-Goals:                     # one record
-  daily: [Goal]            # set_at increases
-
-Goal:                      # per day
-  set_at: string
+Goals:                     # one record, per day, for every day
   at_least: Nutrients
-  at_most: Nutrients       # both {}: no goals from that day on
+  at_most: Nutrients       # both {}: no goals
 
 Settings:                  # one record
   quick_buttons: [QuickButton]
@@ -113,7 +109,7 @@ QuickButton:               # food_id and amount: both or none
 - **Nutrients:** add a nutrient as a new optional field; old records do not have it. Remove a
   nutrient only with a migration, which deletes its values.
 - **Goals:** a nutrient in `at_least` and `at_most` is a range, with `at_least ≤ at_most`.
-  Each number is 0 or more.
+  Each number is 0 or more. There are no past goals: a past day shows the current ones.
 - **Indexes:** `foods.barcodes`, `meals.consumed_at`, and `meals.food_ids`. The database
   writes this last field (the foods of the ingredients) for the index, and removes it on a
   read. The database version is the schema version.
@@ -190,7 +186,7 @@ Once only, and not in the app: download a 0.2.0 backup, convert it with
 - An ingredient `{food, unit, amount}` becomes `{food_id, unit_id, amount}`; with `g` or `ml`
   it has no `unit_id`. Quick buttons are converted in the same way. Recipes: the script
   stops.
-- Goal sets become `goals.daily`. A 0.2 goal has no direction: kcal, fat and carbs go to
+- The latest goal set becomes `goals`. A 0.2 goal has no direction: kcal, fat and carbs go to
   `at_most`; protein, fiber and water go to `at_least`.
 
 ## Interfaces
