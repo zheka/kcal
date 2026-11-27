@@ -44,19 +44,11 @@ and changes the manifest in a later version.
 
 ## The inbox
 
-A database of its own, `kcal-share`, with one store, `inbox`: a record per share.
-
-- **Its own database, not a store in `kcal`** ([src/data/db.ts](../src/data/db.ts)): the worker
-  and the app update on different schedules, and a shared database would tie the worker to the
-  app's schema versions (an old worker opening a database the app has upgraded, or the other way
-  round).
-- **The name** fits the shared origin (zheka.github.io's `SHARED-ORIGIN.md`) and must not start
-  with `kcal-lab-`: the lab's "Clear all lab data" deletes every database with that prefix.
-- **IndexedDB**, not localStorage (a worker can't use it) or the Cache API: it stores Blobs
-  directly, so the same inbox carries photos and files later. `idb` is already a dependency.
-- **Taking** is reading and deleting the records in one transaction: with two windows open,
-  only one gets a share. Records older than a day are dropped when taken.
-- The cost: one IndexedDB read per start, after the app has rendered.
+The inbox design is in [storage.md](storage.md#the-inbox): a database of its own,
+`kcal-share`; writers only add; the app takes all shares in one transaction, and only when the
+stored data is ready. The name fits the shared origin (zheka.github.io's `SHARED-ORIGIN.md`)
+and must not start with `kcal-lab-`: the lab's "Clear all lab data" deletes every database
+with that prefix.
 
 ## The debugging build
 
@@ -118,8 +110,8 @@ share (plain code, tested in jsdom) and routes it:
   with `keepDraft` under the new meal's key, then its route; the composer reopens it as if left
   and come back.
 
-Either way a share lands as an **unsaved form**: nothing is stored until Save. The inbox record
-is deleted once a form is opened from it.
+Either way a share lands as an **unsaved form**: nothing is stored until Save. When the inbox
+record is deleted is open (storage.md, Open).
 
 ## Open
 

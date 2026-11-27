@@ -508,47 +508,16 @@ has a single cause.
 
 ### Storage
 
-- The whole state lives **in memory** as one object, and every change saves the whole
-  document.
-- Size: meals hold only references and amounts, so the data grows by roughly 0.5–1 MB a year;
-  serialising it takes a few milliseconds.
-- **`localStorage`** (agreed): the document is stored as one value under the key `kcal`. It
-  loads synchronously at startup (no loading state), is simple to test and easy to inspect in
-  the browser's tools. Its cap of about 5 million characters is roughly 5+ years of data away;
-  the settings show the saved size and warns past 3 million. Storage sits behind
-  `loadSaved()`/`saveData()`, so moving to IndexedDB later is a contained change: read the old
-  key once, write it to IndexedDB, remove the key. Eviction and persistent storage are the same
-  for both.
-- **Every change is checked before it is saved**: the store runs the integrity check on the new
-  data and saves it before showing it; an invalid change or a failed save changes nothing.
-- **More than one window.** The app may be open in two windows at once (the installed app and
-  a browser tab, or an old tab the browser keeps alive), each saving the whole document. So
-  storage remembers the saved text this window last read or wrote, and before every change
-  the store takes in what another window saved since (`savedByOtherWindow()`), then applies
-  the change on that: a change holds only its own records and tombstones, so applying it again
-  on the latest data merges, and a save never erases the other window's. A window also shows
-  the other's data when it saves (the `storage` event) and when it comes back to the front.
-  If the other window saved data this one can't read (a newer version of the app), nothing is
-  saved over it, and saving says to reload the app. Import replaces everything, but it too
-  first takes in what another window saved, so it never saves over data this window can't
-  read; export does the same, so the file is what is saved now.
-- **Versioning.** The document carries `"version": "kcal <semver>"`, which marks it as a kcal
-  file and versions its schema (independent of app releases). While `0.x`, a minor bump may
-  break (needs a migration) and a patch only adds optional fields. The app accepts the same
-  `0.minor` with a patch up to its own; saved data of an older version is migrated silently on
-  load once migrations exist.
+The storage design is in [storage.md](storage.md): where each kind of data is kept, the rules
+for each write, the problem screen, and the store interface.
+
+- Size: meals hold only references and amounts, so the data grows by roughly 0.5–1 MB a year.
+- **Versioning.** A backup carries `"version": "kcal <semver>"`, which marks it as a kcal file
+  and versions its schema (independent of app releases). While `0.x`, a minor bump may break
+  (needs a migration) and a patch only adds optional fields. The app accepts the same
+  `0.minor` with a patch up to its own. The database has its own version (see storage.md).
 - **Strict import.** Import replaces all data and is all-or-nothing: a file with any problem
   (see Integrity) is refused with the list of problems; nothing is silently fixed.
-- **Check on load.** Saved data is checked like an import on every start. If it fails, the
-  app shows a **problem screen** with the problems and two actions: download the saved data
-  unchanged (to fix it at the desk), or start fresh (two-tap confirmation).
-- **Newer saved data is not broken.** Data saved by a newer version of the app (a browser tab
-  already on a new version while the installed app, which switches only on its next launch,
-  still runs the old one) is fine: the problem screen says so and offers **Update app** and
-  download, never Start fresh, which would delete valid data. Update app switches to a waiting
-  new version; otherwise it checks, then reloads, which also loads a version another window
-  already installed (nothing waits in this window then), offline too.
-- Persistent storage is requested, so the browser does not evict the data.
 - Later sync fits this model: records with ids, plus `updatedAt` and tombstones (see Changes).
 
 ### Backup vs analysis export
