@@ -38,7 +38,7 @@ optional field, and `[T]` a list of `T`.
 
 <!-- prettier-ignore -->
 ```yaml
-NutrientValues:            # omitted is "not given", 0 is a value
+Nutrients:                 # omitted is "nothing here", 0 is a value
   kcal?: number
   protein_g?: number
   fat_g?: number
@@ -48,7 +48,7 @@ NutrientValues:            # omitted is "not given", 0 is a value
 
 NutritionLabel:
   is_base_in_ml: boolean
-  per_100: NutrientValues  # 1 value or more
+  per_100: Nutrients       # 1 value or more; omitted: not given
 
 Food:
   id: string
@@ -78,9 +78,10 @@ Ingredient:
 Goals:                     # one record
   daily: [Goal]            # set_at increases
 
-Goal:
+Goal:                      # per day
   set_at: string
-  per_day: NutrientValues  # {}: no goals from that day on
+  at_least: Nutrients
+  at_most: Nutrients       # both {}: no goals from that day on
 
 Settings:                  # one record
   quick_buttons: [QuickButton]
@@ -111,6 +112,8 @@ QuickButton:               # food_id and amount: both or none
   both.
 - **Nutrients:** add a nutrient as a new optional field; old records do not have it. Remove a
   nutrient only with a migration, which deletes its values.
+- **Goals:** a nutrient in `at_least` and `at_most` is a range, with `at_least ≤ at_most`.
+  Each number is 0 or more.
 - **Indexes:** `foods.barcodes`, `meals.consumed_at`, and `meals.food_ids`. The database
   writes this last field (the foods of the ingredients) for the index, and removes it on a
   read. The database version is the schema version.
@@ -185,8 +188,10 @@ Once only, and not in the app: download a 0.2.0 backup, convert it with
   gets " (ml)" after its name. Values per 1 become `per_100`; `protein` becomes `protein_g`.
 - A product unit goes, with its id, to the food of its base.
 - An ingredient `{food, unit, amount}` becomes `{food_id, unit_id, amount}`; with `g` or `ml`
-  it has no `unit_id`. Quick buttons are converted in the same way. Goal sets become
-  `goals.daily`. Recipes: the script stops.
+  it has no `unit_id`. Quick buttons are converted in the same way. Recipes: the script
+  stops.
+- Goal sets become `goals.daily`. A 0.2 goal has no direction: kcal, fat and carbs go to
+  `at_most`; protein, fiber and water go to `at_least`.
 
 ## Interfaces
 
