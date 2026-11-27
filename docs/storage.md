@@ -13,24 +13,23 @@ This document is the design of all data that kcal keeps in the browser. Status (
 | Unsaved forms      | memory (`src/ui/drafts.ts`)                                           | no          | one window           |
 | Lab data           | IndexedDB `kcal-lab-*`                                                | no          | lab pages            |
 | App files          | Cache Storage (Workbox precache)                                      | no          | service worker       |
-| Old stored data    | `localStorage` key `kcal`                                             | —           | versions up to 0.2.x |
+| Old stored data    | `localStorage` key `kcal`: not read (see Moving 0.2 data)             | —           | versions up to 0.2.x |
 
 The app asks for persistent storage, so the browser does not delete any of it.
 
 ## Rules
 
-1. **The database is the truth. Memory is a view:** an old view gives a conflict, not bad data.
-   A read never writes.
+1. **The database is the truth.** A screen shows a snapshot of it. An old snapshot can give a
+   conflict, not bad data. A read never writes.
 2. **Each write is one IndexedDB transaction.** No other writer comes between its reads and
    its writes. The code in it is synchronous: it waits only for IndexedDB requests.
 3. **A local change names the old and the new state of each entity that it touches.** It
    writes only if the old state is the stored state.
 4. **A child needs its parent:** ingredient and quick button → food unit → food. A parent
    edit never makes a child invalid. Thus, each check is local.
-5. **The user does not delete foods and food units.** A delete marks them. The garbage
-   collection deletes them when nothing uses them.
-6. **Nothing throws to the screens.** A read or a write gives a result. The state of the
-   storage is a status, and one function sets it.
+5. **The user does not delete records.** A delete sets `deleted_at`. The garbage collection
+   deletes the record later, when nothing uses it.
+6. **Nothing throws to the screens.** Each call gives a result. The store has no signals.
 
 ## The data
 
@@ -47,7 +46,7 @@ type Food = {
   id: string; name: string; barcodes: string[]; label: NutritionLabel; deleted_at?: string };
 type FoodUnit = {
   id: string; food_id: string; name: string; amount_in_base: number; deleted_at?: string };
-type Meal = { id: string; consumed_at: string; ingredients: Ingredient[] }; // may be empty
+type Meal = { id: string; consumed_at: string; ingredients: Ingredient[]; deleted_at?: string };
 type Ingredient = { food_unit_id: string; amount_in_unit: number };
 type Goals = { daily: Goal[] }; // one record; set_at increases
 type Goal = { set_at: string; per_day: NutrientValues }; // {}: no goals from that day on
@@ -72,106 +71,105 @@ type QuickButton = { label: string; food_unit_id?: string; amount_in_unit?: numb
 
 ## Local changes
 
-`apply(old, new)` adds, edits and deletes entities. `old` has the touched entities as the user
-saw them. `new` has their new state. An entity in `new` only is added; in `old` only, deleted.
-A second send of the same change does not add a second entity: the ids are in the change.
+`apply(old, new)` adds and edits entities. `old` has the touched entities as the user saw them
+(an added entity is not in it). `new` has their new state, and each id of `old`. A delete is
+an edit that sets `deleted_at`. The client makes the ids, so a change can be sent again.
 
 In one transaction, `apply`:
 
-1. Reads each touched entity. If it is not as in `old` (absent if not in it): `conflict`.
+1. Reads each touched entity. If all are as in `new`: stop with `ok` (the change was written
+   before). If one is not as in `old` (absent, if not in `old`): `conflict`.
 2. Reads the parent of each entity in `new`. If it is not stored and not in `new`: `conflict`.
 3. Checks the shape of each entity in `new`. If a check fails: `invalid`.
-4. Writes `new`, and deletes what is in `old` only.
+4. Writes `new`.
 
-A `conflict` gives what is stored now for each id that failed. The form tells it: "Changed in
-another window", "Deleted". An unsaved form stays in memory until Save or Cancel. It keeps
-its `old` from when it opened. A new entity gets its id when its form opens.
+**The loop.** A form copies `old` from the snapshot of its screen, and keeps the draft in
+memory until Save or Cancel. Save sends `apply(old, draft)`. After `ok`, the form goes back,
+and the screen reads again (a screen that stays calls `reload`). A `conflict` gives the stored
+state of each id that failed. The form shows the fields where it is not `old`, and the user
+keeps the draft (a new `apply`, with the stored state as `old`) or takes the stored state.
 
-**Deletes.** A meal is deleted at once. Goals and settings are edited, not deleted. A delete of
-a food or a food unit is an edit that sets `deleted_at`; an undelete removes it. A unit is
-deleted if it or its food is. Search, editors and old meals show "(deleted) nutella". Recent
-foods and the quick-button picker do not show deleted foods.
+**Deleted records** stay until the garbage collection; an undelete removes `deleted_at`. The
+day, its totals and recent foods do not show deleted meals. A unit is deleted if it or its
+food is. Search, editors and old meals show "(deleted) nutella"; the pickers do not.
 
 ## Global operations
 
 Each is one transaction on all data stores.
 
-- **Export:** reads all records (read-only).
 - **Import:** checks all data, clears the data stores, writes all records.
-- **Reset:** as import, with fresh data (water in ml, two quick buttons).
-- **Garbage collection**, at start: deletes each food unit deleted (or of a food deleted) 7
-  days ago or more that no meal and no quick button uses; then each such food with no units.
+- **Reset** ("Delete all data"): clears the data stores and writes fresh data: water (in ml,
+  with a unit `ml` of size 1), a quick button for 250 ml of it, and an empty quick button.
+- **Garbage collection**, after each start, of records deleted 7 days ago or more: meals; then
+  units that no meal (deleted or not) and no quick button uses; then foods without units.
+- **Export** is `read('all')` (below), written as a backup document.
 
-## Reads and memory
+## Reads
 
-To discuss. The direction: a read gives a snapshot from one read-only transaction in which
-each reference resolves: all foods, food units, goals, settings, and the meals of the last 30
-days. After a write (here, or in another window: `BroadcastChannel` `kcal`), screens read again.
+A read is one read-only transaction. It gives a **snapshot**: the whole library (with deleted
+foods and units) and the meals of the query. Thus, each reference in it resolves.
 
-## Start
+- Deleted meals are not in it, except by `ids` or with `with_deleted`.
+- `between` is UTC, `from` included, `to` not. A query can have more than one range: the meal
+  form asks for its meal and the last 30 days (recent foods, last amounts) in one read.
+- The store keeps no data. A screen reads when it opens, and holds its snapshot. Another
+  window's write shows after the next read here; a write from an old snapshot gets `conflict`.
+- Values from a snapshot (the food table, totals) are calculated once for each snapshot.
 
-1. Open `kcal` at the schema version of this app. If it has data, use it.
-2. If it has no data, read the `localStorage` key `kcal` in a write transaction:
-   - 0.2.x data with no recipes that passes the check: convert it (below) and write it;
-   - no key, or the marker of step 3: write fresh data;
-   - other data: write nothing, show the problem screen.
-3. After the commit, replace the key with a marker: a document `kcal 0.3.0`. An old window
-   (0.2.x) then shows "Saved by a newer version of the app" and does not write.
+## Start and failures
 
-**The conversion of 0.2.x data:**
+Open `kcal` at the schema version of this app. If it has no data, write fresh data (as reset).
+Then run the garbage collection. Calls wait for the start.
+
+- `newer`: the open fails with `VersionError`, or a newer tab sends `versionchange`. The
+  database closes its connection at once, so the other tab can upgrade.
+- `unavailable`: the open fails, or the browser closes the connection.
+- After this, each call gives that reason. On the first such result, `App` shows a full
+  screen: "Update app", or the message and "Try again". Both reload the page.
+
+## Moving 0.2 data
+
+Once only, and not in the app: download a 0.2.0 backup, convert it with
+`scripts/convert-0.2.ts` (node), and import the result. Then delete the script.
 
 - A product becomes one food for each of its bases that something uses; with two, the ml food
   gets " (ml)" after its name. Values per 1 become `per_100`; `protein` becomes `protein_g`.
 - Each food gets a unit `g` or `ml` (size 1). A product unit goes to the food of its base.
 - An ingredient `{food, unit, amount}` becomes `{food_unit_id, amount_in_unit}`. Quick buttons
-  are converted in the same way. Goal sets become `goals.daily`.
-
-| Status        | Cause                                            | Screen                    |
-| ------------- | ------------------------------------------------ | ------------------------- |
-| `loading`     | the first read is not complete                   | nothing                   |
-| `ready`       | the data is read                                 | the app                   |
-| `problem`     | the old data cannot be converted                 | problems, Download, Reset |
-| `newer`       | a newer app version changed the database version | Update app                |
-| `unavailable` | the database cannot be opened or read            | the message, Try again    |
-
-`newer`: `VersionError` on open, or `versionchange` (the window closes its connection).
-**Reset** from the problem screen writes only if the database is still empty. Else it uses
-the data that another window wrote, and tells the user.
+  are converted in the same way. Goal sets become `goals.daily`. Recipes: the script stops.
 
 ## Interfaces
 
-The store (`src/state/store.ts`) is the only user of the database (`src/data/dataDb.ts`),
-which has the same operations, without signals and results, and `onOtherWindow`.
+The store (`src/data/store.ts`) is the only user of IndexedDB `kcal`. It has the schema and
+one function for each transaction. It opens the database at the first call, and turns each
+error into a result.
 
 <!-- prettier-ignore -->
 ```ts
-type Entities = Partial<{
-  foods: Food[]; food_units: FoodUnit[]; meals: Meal[]; goals: Goals; settings: Settings }>;
-type Status =
-  | { kind: 'loading' | 'ready' | 'newer' }
-  | { kind: 'problem'; problems: string[]; raw: string }
-  | { kind: 'unavailable'; message: string };
+type Library = { foods: Food[]; food_units: FoodUnit[]; goals: Goals; settings: Settings };
+type Snapshot = Library & { meals: Meal[] }; // meals in consumed_at order
+type Entities = Partial<Snapshot>;
+type MealQuery =
+  | { between?: [from: string, to: string][]; ids?: string[]; with_deleted?: boolean }
+  | 'all'; // every record, deleted too
 type Failure =
   | { ok: false; reason: 'conflict'; stored: Entities; missing: string[] }
   | { ok: false; reason: 'invalid'; problems: string[] }
-  | { ok: false; reason: 'storage' | 'unexpected'; message: string };
+  | { ok: false; reason: 'storage' | 'unavailable' | 'unexpected'; message: string }
+  | { ok: false; reason: 'newer' };
 type Result<T = void> = { ok: true; value: T } | Failure;
 
-interface Store {
-  readonly status: ReadonlySignal<Status>;
-  readonly changed: ReadonlySignal<number>; // increases after each write: read again
-  readonly saving: ReadonlySignal<boolean>; // forms disable Save and Delete
-  // reads: to discuss
+interface Store { // never throws
+  read(query: MealQuery): Promise<Result<Snapshot>>;
   apply(old: Entities, next: Entities): Promise<Result>; // local
-  exportAll(): Promise<Result<Entities>>; // global
   importAll(all: Entities): Promise<Result>; // global
-  reset(): Promise<Result<{ kept: boolean }>>; // global
-  refresh(): Promise<Result>; // after `unavailable`: opens again
+  reset(): Promise<Result>; // global
 }
-function createStore(db: DataDb): Store; // never throws; `loading` until the first read
+function useSnapshot(query: MealQuery): { snapshot?: Snapshot; failure?: Failure; reload(): void };
 ```
 
-The backup is `{ version: 'kcal 0.3.0', foods, food_units, meals, goals, settings }`.
+The store runs `collectGarbage(now)` after the start; tests call it with a later `now`. The
+backup is `{ version: 'kcal 0.3.0', foods, food_units, meals, goals, settings }`.
 
 ## Secrets
 
@@ -182,18 +180,18 @@ reset and import keep them. Device settings that are not in a backup use a store
 
 - The share target (`share-target.md`) puts each share in a separate database, `kcal-share`,
   store `inbox`. Thus, the service worker does not depend on the schema version of `kcal`.
-- **Writers only add** a record for each share. **The app takes the shares** when `ready`:
+- **Writers only add** a record for each share. **The app takes the shares** after the start:
   one transaction reads all records and clears the store. A share opens an unsaved form.
 
 ## Tests
 
-`fake-indexeddb`: two stores on one database are two windows. Each rule and `apply` step has
-a test. E2E: the move of 0.2.0 data; an old window and the marker; blocked storage.
+`fake-indexeddb` against the store: two stores on one database are two windows;
+`forceCloseDatabase` and a newer database version give the failures. Each rule, `apply` step
+and read rule has a test; the conversion script has one. E2E: blocked storage.
 
 ## Open
 
 - **Dish:** a named group of ingredients in a meal. Later.
-- **Totals with values not given** (most foods have no `fiber_g`): show what they cover?
-- **Shares and reloads.** A reload loses a taken share. Keep unsaved forms in `sessionStorage`?
-- **The old `localStorage` key.** Keep the marker. Remove it after all devices use 0.3.
+- **Undelete of meals** in the UI. **Totals with values not given** (no `fiber_g`)?
+- **Shares on reload** (`sessionStorage`)?
 - **`backup-format.md` and `design.md`** still tell the 0.2 model. Update them to this one.
