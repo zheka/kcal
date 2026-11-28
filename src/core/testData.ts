@@ -1,85 +1,66 @@
 import type {
-  AppData,
+  Food,
+  FoodUnit,
+  Goals,
   Ingredient,
   Meal,
-  NutrientValues,
-  Product,
-  ProductUnit,
-  Recipe,
-  RecipeUnit,
+  Nutrients,
+  Preferences,
+  Snapshot,
 } from './types';
 
 /**
- * Test builders: readable ids derived from names (`egg` → `p:egg`). Ids must be unique across
- * the whole file, units included.
+ * Test builders for 0.3 data: readable ids derived from names (`egg` → `f:egg`, its unit
+ * `piece` → `u:egg:piece`).
  */
 
-/** A product weighed in grams. */
-export function product(name: string, perG: NutrientValues, units: ProductUnit[] = []): Product {
-  return { id: `p:${name}`, name, perG, units };
+export function unit(food: string, name: string, amount_in_base: number): FoodUnit {
+  return { id: `u:${food}:${name}`, name, amount_in_base };
 }
 
-/** A product measured in ml (a drink). */
-export function drink(name: string, perMl: NutrientValues, units: ProductUnit[] = []): Product {
-  return { id: `p:${name}`, name, perMl, units };
+/** A food in g, or in ml with `is_base_in_ml`. */
+export function food(
+  name: string,
+  per_100: Nutrients,
+  { is_base_in_ml = false, units = [] as FoodUnit[], barcodes = [] as string[] } = {},
+): Food {
+  return { id: `f:${name}`, name, barcodes, label: { is_base_in_ml, per_100 }, units };
 }
 
-export function recipe(name: string, ingredients: Ingredient[], units: RecipeUnit[]): Recipe {
-  return { id: `r:${name}`, ingredients, name, units };
+export function ing(f: Food, amount: number, unit_id?: string): Ingredient {
+  return unit_id === undefined ? { food_id: f.id, amount } : { food_id: f.id, unit_id, amount };
 }
 
-/** A recipe unit: the whole recipe makes `makes` of it. */
-export function makes(makesCount: number, name = 'serving', id = `u:${name}`): RecipeUnit {
-  return { id, makes: makesCount, name };
+export function meal(id: string, consumed_at: number, ingredients: Ingredient[]): Meal {
+  return { id, consumed_at, ingredients };
 }
 
-export function ing(food: { id: string }, amount: number, unit = 'g'): Ingredient {
-  return { amount, food: food.id, unit };
-}
+export const water = food('water', { kcal: 0, water_ml: 100 }, { is_base_in_ml: true });
+export const egg = food(
+  'egg',
+  { kcal: 143, protein_g: 12.6, fat_g: 9.5 },
+  { units: [unit('egg', 'L', 60)] },
+);
+export const bread = food(
+  'bread',
+  { kcal: 250, carbs_g: 49, fiber_g: 3 },
+  { units: [unit('bread', 'slice', 30)], barcodes: ['4006040007017'] },
+);
 
-/** A meal at a UTC timestamp (tests run in Europe/Berlin: UTC+1 in winter). */
-export function meal(consumedAt: string, ingredients: Ingredient[], id = `m:${consumedAt}`): Meal {
-  return { consumedAt, id, ingredients };
-}
+export const noGoals = (): Goals => ({ at_least: {}, at_most: {} });
+export const prefs = (): Preferences => ({
+  quick_buttons: [{ label: '💧', ingredient: ing(water, 250) }, { label: '🍽️' }],
+});
 
-export function appData(data: Partial<AppData> = {}): AppData {
+/** A valid snapshot: three foods, two meals, goals and the fresh preferences. */
+export function snapshot(): Snapshot {
   return {
-    goals: [],
-    meals: [],
-    products: [],
-    recipes: [],
-    settings: { quickButtons: [] },
-    ...data,
+    foods: [water, egg, bread],
+    goals: { at_least: { protein_g: 100 }, at_most: { kcal: 2000, protein_g: 180 } },
+    preferences: prefs(),
+    meals: [
+      meal('m:1', 1795895103207, [ing(egg, 2, 'u:egg:L'), ing(bread, 1, 'u:bread:slice')]),
+      meal('m:2', 1795899000000, [ing(water, 330)]),
+    ],
   };
 }
-
-/** Water, as a fresh start makes it: per g and per ml. */
-export const water: Product = {
-  id: 'p:water',
-  name: 'water',
-  perG: { water: 1 },
-  perMl: { water: 1 },
-  units: [],
-};
-
-/** A small library used across tests: foods per g, drinks per ml. */
-export const egg = product('egg', { carbs: 0.007, fat: 0.095, kcal: 1.43, protein: 0.126 }, [
-  { g: 60, id: 'u:piece', name: 'piece' },
-]);
-export const oatFlakes = product('oat flakes', {
-  carbs: 0.59,
-  fat: 0.07,
-  kcal: 3.7,
-  protein: 0.13,
-});
-export const milk = product(
-  'milk',
-  { carbs: 0.048, fat: 0.035, kcal: 0.64, protein: 0.033, water: 0.88 },
-  [{ g: 250, id: 'u:cup', name: 'cup' }],
-);
-export const honey = product('honey', { carbs: 0.82, kcal: 3.04 }, [
-  { g: 7, id: 'u:tsp', name: 'tsp' },
-]);
-export const coffee = drink('coffee', { kcal: 0.02, protein: 0.001, water: 0.99 }, [
-  { id: 'u:mug', ml: 300, name: 'mug' },
-]);

@@ -109,7 +109,8 @@ QuickButton:
   finite (not `NaN` or `Infinity`), and each time is a safe integer
   (`Number.isSafeInteger`). Each amount is more than 0: `amount` and `amount_in_base`. A meal
   can have no ingredients. The store keeps each number as given: precision and rounding are
-  for the callers.
+  for the callers. Each id and each reference (`food_id`, `unit_id`), where given, is a
+  non-empty string; so is each barcode. A field whose value is `undefined` is not given.
 - **Nothing is unique but ids.** Names, barcodes, and foods in a meal can repeat.
 - **Nutrients:** each value is 0 or more, or not given. A new nutrient is a new optional
   field (a patch: older records do not have it). Removing a nutrient is not compatible: a new

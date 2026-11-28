@@ -1,265 +1,302 @@
 import { describe, expect, it } from 'vitest';
-import { appData, coffee, egg, ing, makes, meal, milk, oatFlakes, recipe, water } from './testData';
-import type { AppData } from './types';
-import { validateAppData } from './validate';
+import { bread, egg, food, ing, meal, snapshot, unit, water } from './testData';
+import type { Food } from './types';
+import {
+  checkEntities,
+  checkFood,
+  checkGoals,
+  checkMeal,
+  checkParents,
+  checkPreferences,
+  checkUnitsKept,
+} from './validate';
 
-const oats = recipe('oats', [ing(oatFlakes, 60), ing(milk, 1, 'u:cup')], [makes(1, 'bowl')]);
-const valid = (): AppData =>
-  appData({
-    goals: [
-      { perDay: { kcal: 2000, protein: 150, water: 2000 }, setAt: '2026-11-01T18:20:05.114Z' },
-    ],
-    products: [egg, oatFlakes, milk, coffee, water],
-    recipes: [oats],
-    meals: [
-      meal('2026-11-17T07:30:41.512Z', [ing(oats, 1, 'u:bowl'), ing(egg, 2, 'u:piece')]),
-      meal('2026-11-17T09:00:00.000Z', [ing(water, 330, 'ml'), ing(coffee, 1, 'u:mug')]),
-    ],
-    settings: {
-      quickButtons: [{ amount: 250, food: water.id, label: '💧', unit: 'ml' }, { label: '🍽️' }],
-    },
-  });
+/** A record that a test may break in any way. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Loose = Record<string, any>;
+const copy = (x: object) => structuredClone(x) as Loose;
 
-/** Problems of valid data after `change` (on a deep copy). */
-function problemsAfter(change: (data: Record<string, unknown> & AppData) => void): string[] {
-  const data = structuredClone(valid()) as Record<string, unknown> & AppData;
-  change(data);
-  return validateAppData(data);
+/** Problems of a food after `change` (on a deep copy of bread). */
+function foodAfter(change: (f: Loose) => void): string[] {
+  const f = copy(bread);
+  change(f);
+  return checkFood(f, 'foods[f:bread]');
 }
-const raw = (x: object) => x as Record<string, unknown>;
 
-describe('validateAppData', () => {
-  it('accepts valid data', () => {
-    expect(validateAppData(valid())).toEqual([]);
-    expect(validateAppData(appData())).toEqual([]);
+describe('checkEntities', () => {
+  it('accepts a valid snapshot, and empty entities', () => {
+    expect(checkEntities(snapshot())).toEqual([]);
+    expect(checkEntities({})).toEqual([]);
   });
 
-  it('reads omitted lists and settings as empty', () => {
-    expect(validateAppData({})).toEqual([]);
-    expect(validateAppData({ products: {}, settings: [] })).toEqual([
-      'products: must be a list',
-      'settings: must be an object',
+  it('refuses an unknown kind and a kind that is not a list', () => {
+    expect(checkEntities({ recipes: [] })).toEqual(['entities: unknown field "recipes"']);
+    expect(checkEntities({ foods: {} })).toEqual(['foods: must be a list']);
+    expect(checkEntities(null)).toEqual(['entities: must be an object']);
+  });
+
+  it('refuses a food or meal id twice', () => {
+    expect(checkEntities({ foods: [egg, egg] })).toEqual(['foods[f:egg]: is there twice']);
+    const m = meal('m:1', 1, []);
+    expect(checkEntities({ meals: [m, m] })).toEqual(['meals[m:1]: is there twice']);
+  });
+
+  it('names a record by its id, or by its index without one', () => {
+    expect(checkEntities({ foods: [{ ...egg, name: 1 }] })).toEqual([
+      'foods[f:egg]: name must be a string',
+    ]);
+    expect(checkEntities({ foods: [egg, { ...egg, id: '' }] })).toEqual([
+      'foods[1]: id must be a non-empty string',
     ]);
   });
 
-  describe('products', () => {
-    it('need perG, perMl or both, each with known nutrients, non-negative, 3 decimals', () => {
-      expect(problemsAfter((d) => (d.products[0]!.perMl = { kcal: 1.5 }))).toEqual([]);
-      expect(problemsAfter((d) => (d.products[0]!.perG = { fat: 0 }))).toEqual([]);
-      expect(problemsAfter((d) => delete d.products[1]!.perG)).toEqual([
-        'product #2 "oat flakes": needs perG, perMl or both: the values per g or per ml',
-      ]);
-      expect(problemsAfter((d) => (d.products[1]!.perG = {}))).toEqual([
-        'product #2 "oat flakes", perG: must have at least one nutrient',
-      ]);
-      expect(
-        problemsAfter((d) => {
-          d.products[0]!.perG = { fat: -1, kcal: 1.4321 };
-          raw(d.products[0]!.perG).sugar = 1;
-        }),
-      ).toEqual([
-        'product #1 "egg", perG: fat must be a non-negative number',
-        'product #1 "egg", perG: kcal has more than 3 decimals',
-        'product #1 "egg", perG: unknown nutrient "sugar"',
-      ]);
-    });
+  it('checks goals and preferences when given', () => {
+    expect(checkEntities({ goals: { at_least: {} } })).toEqual(['goals: missing at_most']);
+    expect(checkEntities({ preferences: { quick_buttons: 1 } })).toEqual([
+      'preferences.quick_buttons: must be a list',
+    ]);
+  });
+});
 
-    it('refuse unknown and missing fields', () => {
-      expect(
-        problemsAfter((d) => {
-          raw(d.products[0]!).archived = false;
-          delete raw(d.products[0]!).name;
-          delete raw(d.products[1]!).units; // omitted: none
-        }),
-      ).toEqual([
-        'product #1: unknown field "archived"',
-        'product #1: missing name',
-        'product #1: name must be a non-empty text',
-      ]);
-    });
+describe('checkFood', () => {
+  it('accepts valid foods: no units, no barcodes, empty names, deleted', () => {
+    expect(checkFood(water)).toEqual([]);
+    expect(checkFood(egg)).toEqual([]);
+    expect(checkFood({ ...food('', { kcal: 0 }), deleted_at: 1795895103207 })).toEqual([]);
+    expect(checkFood({ ...egg, units: [{ ...unit('egg', '', 50), deleted_at: 0 }] })).toEqual([]);
+  });
 
-    it('need clean, unique names', () => {
-      expect(problemsAfter((d) => (d.products[1]!.name = 'oat  flakes'))).toEqual([
-        'product #2 "oat  flakes": name has extra spaces or is not in Unicode NFC form',
-      ]);
-      expect(problemsAfter((d) => (d.products[1]!.name = 'Egg'))).toEqual([
-        'product #2 "Egg": name is also used by product #1 "egg"',
-      ]);
-    });
+  it('refuses unknown and missing fields', () => {
+    expect(foodAfter((f) => (f.barcode = 'x'))).toEqual([
+      'foods[f:bread]: unknown field "barcode"',
+    ]);
+    expect(foodAfter((f) => delete f.units)).toEqual(['foods[f:bread]: missing units']);
+    expect(foodAfter((f) => (f.label.extra = 1))).toEqual([
+      'foods[f:bread].label: unknown field "extra"',
+    ]);
+    expect(foodAfter((f) => (f.units[0]!.size = 1))).toEqual([
+      'foods[f:bread].units[0]: unknown field "size"',
+    ]);
+  });
 
-    it('check units: one positive g or ml, unique names, g and ml reserved', () => {
-      expect(
-        problemsAfter((d) => {
-          raw(d.products[0]!).units = [
-            { g: 60, id: 'u:a', name: 'piece' },
-            { g: 0, id: 'u:b', name: 'Piece' },
-            { g: 1, id: 'u:c', name: 'G' },
-            { g: 1.0001, id: 'u:d', name: 'Ml' },
-            { g: 1, id: 'u:e', ml: 1, name: 'both' },
-            { id: 'u:f', name: 'neither' },
-          ];
-        }),
-      ).toEqual([
-        'product #1 "egg", unit #2: unit "Piece" is defined twice',
-        'product #1 "egg", unit #2: g must be a positive number',
-        'product #1 "egg", unit #3: "G" is reserved: g and ml are a product\'s bases',
-        'product #1 "egg", unit #4: "Ml" is reserved: g and ml are a product\'s bases',
-        'product #1 "egg", unit #4: g has more than 3 decimals',
-        'product #1 "egg", unit #5: needs exactly one of g and ml: how many g or ml one of it is',
-        'product #1 "egg", unit #6: needs exactly one of g and ml: how many g or ml one of it is',
-      ]);
-    });
+  it('treats a field that is undefined as not given', () => {
+    expect(foodAfter((f) => (f.deleted_at = undefined))).toEqual([]);
+    expect(foodAfter((f) => (f.other = undefined))).toEqual([]);
+    expect(foodAfter((f) => (f.name = undefined))).toEqual(['foods[f:bread]: missing name']);
+  });
 
-    it('have units only in a base they have values for', () => {
-      expect(
-        problemsAfter((d) => d.products[0]!.units.push({ id: 'u:glass', ml: 200, name: 'glass' })),
-      ).toEqual(['product #1 "egg", unit #2: is in ml, but the product has no perMl']);
+  it('refuses an empty or non-string id, and any field of the wrong type', () => {
+    expect(foodAfter((f) => (f.id = ''))).toEqual([
+      'foods[f:bread]: id must be a non-empty string',
+    ]);
+    expect(foodAfter((f) => (f.id = 3))).toEqual(['foods[f:bread]: id must be a non-empty string']);
+    expect(foodAfter((f) => (f.name = null))).toEqual(['foods[f:bread]: name must be a string']);
+    expect(foodAfter((f) => (f.label.is_base_in_ml = 'yes'))).toEqual([
+      'foods[f:bread].label: is_base_in_ml must be true or false',
+    ]);
+    expect(foodAfter((f) => (f.label = []))).toEqual(['foods[f:bread].label: must be an object']);
+    expect(foodAfter((f) => (f.units = {}))).toEqual(['foods[f:bread].units: must be a list']);
+  });
+
+  it('refuses empty or non-string barcodes; repeated barcodes are fine', () => {
+    expect(foodAfter((f) => (f.barcodes = ['1', '1']))).toEqual([]);
+    expect(foodAfter((f) => (f.barcodes = ['']))).toEqual([
+      'foods[f:bread].barcodes[0]: must be a non-empty string',
+    ]);
+    expect(foodAfter((f) => (f.barcodes = [4006040007017]))).toEqual([
+      'foods[f:bread].barcodes[0]: must be a non-empty string',
+    ]);
+  });
+
+  it('needs 1 nutrient value or more per 100, each finite and 0 or more', () => {
+    expect(foodAfter((f) => (f.label.per_100 = {}))).toEqual([
+      'foods[f:bread].label.per_100: must have 1 value or more',
+    ]);
+    expect(foodAfter((f) => (f.label.per_100 = { kcal: undefined }))).toEqual([
+      'foods[f:bread].label.per_100: must have 1 value or more',
+    ]);
+    for (const bad of [-1, NaN, Infinity, '5', null]) {
+      expect(foodAfter((f) => (f.label.per_100 = { kcal: bad }))).toEqual([
+        'foods[f:bread].label.per_100: kcal must be a number, 0 or more',
+      ]);
+    }
+    expect(foodAfter((f) => (f.label.per_100 = { sugar_g: 1, kcal: 1 }))).toEqual([
+      'foods[f:bread].label.per_100: unknown field "sugar_g"',
+    ]);
+  });
+
+  it('needs each unit size to be a finite number more than 0', () => {
+    for (const bad of [0, -1, NaN, Infinity, '30']) {
+      expect(foodAfter((f) => (f.units[0]!.amount_in_base = bad))).toEqual([
+        'foods[f:bread].units[0]: amount_in_base must be a number more than 0',
+      ]);
+    }
+    expect(foodAfter((f) => (f.units[0]!.amount_in_base = 0.001))).toEqual([]);
+  });
+
+  it('needs times to be safe integers', () => {
+    for (const bad of [1.5, NaN, 2 ** 53, '1795895103207']) {
+      expect(foodAfter((f) => (f.deleted_at = bad))).toEqual([
+        'foods[f:bread]: deleted_at must be a time (an integer of milliseconds)',
+      ]);
+      expect(foodAfter((f) => (f.units[0]!.deleted_at = bad))).toEqual([
+        'foods[f:bread].units[0]: deleted_at must be a time (an integer of milliseconds)',
+      ]);
+    }
+  });
+
+  it('refuses a unit id twice in its food, and an empty unit id; another food may use it', () => {
+    expect(foodAfter((f) => f.units.push({ ...f.units[0]!, name: 'half' }))).toEqual([
+      'foods[f:bread].units[1]: unit id u:bread:slice is used twice in this food',
+    ]);
+    expect(foodAfter((f) => (f.units[0]!.id = ''))).toEqual([
+      'foods[f:bread].units[0]: id must be a non-empty string',
+    ]);
+    const other = { ...egg, units: [bread.units[0]!] };
+    expect(checkEntities({ foods: [bread, other] })).toEqual([]);
+  });
+});
+
+describe('checkMeal', () => {
+  const m = () => copy(snapshot().meals[0]!);
+
+  it('accepts a meal, a meal with no ingredients, and a deleted meal', () => {
+    expect(checkMeal(m())).toEqual([]);
+    expect(checkMeal(meal('m:3', 0, []))).toEqual([]);
+    expect(checkMeal({ ...meal('m:3', -5, []), deleted_at: 7 })).toEqual([]);
+  });
+
+  it('checks its fields and its times', () => {
+    const x = m();
+    x.consumed_at = 1.5;
+    x.extra = true;
+    delete x.id;
+    expect(checkMeal(x)).toEqual([
+      'meal: unknown field "extra"',
+      'meal: missing id',
+      'meal: consumed_at must be a time (an integer of milliseconds)',
+    ]);
+    expect(checkMeal({ ...m(), ingredients: null })).toEqual(['meal.ingredients: must be a list']);
+  });
+
+  it('checks each ingredient: food_id, unit_id where given, amount more than 0', () => {
+    const x = m();
+    x.ingredients[0]!.amount = 0;
+    x.ingredients[1]!.unit_id = '';
+    x.ingredients.push({ food_id: '', amount: 1 }, { amount: 1, unit: 'g', food_id: 'f:egg' });
+    expect(checkMeal(x)).toEqual([
+      'meal.ingredients[0]: amount must be a number more than 0',
+      'meal.ingredients[1]: unit_id must be a non-empty string',
+      'meal.ingredients[2]: food_id must be a non-empty string',
+      'meal.ingredients[3]: unknown field "unit"',
+    ]);
+    expect(
+      checkMeal({ ...m(), ingredients: [{ food_id: 'f:egg', unit_id: undefined, amount: 1 }] }),
+    ).toEqual([]);
+  });
+});
+
+describe('checkGoals', () => {
+  it('accepts no goals, ranges, and equal ends', () => {
+    expect(checkGoals({ at_least: {}, at_most: {} })).toEqual([]);
+    expect(checkGoals(snapshot().goals)).toEqual([]);
+    expect(checkGoals({ at_least: { kcal: 2000 }, at_most: { kcal: 2000 } })).toEqual([]);
+  });
+
+  it('needs at_least ≤ at_most for a nutrient in both', () => {
+    expect(checkGoals({ at_least: { kcal: 2001, fat_g: 1 }, at_most: { kcal: 2000 } })).toEqual([
+      'goals: kcal: at_least (2001) is more than at_most (2000)',
+    ]);
+  });
+
+  it('checks the nutrients and the fields', () => {
+    expect(checkGoals({ at_least: { kcal: -1 }, at_most: { protein: 3 } })).toEqual([
+      'goals.at_least: kcal must be a number, 0 or more',
+      'goals.at_most: unknown field "protein"',
+    ]);
+    expect(checkGoals({ at_least: {} })).toEqual(['goals: missing at_most']);
+    expect(checkGoals([])).toEqual(['goals: must be an object']);
+  });
+});
+
+describe('checkPreferences', () => {
+  it('accepts quick buttons with and without an ingredient, and none', () => {
+    expect(checkPreferences(snapshot().preferences)).toEqual([]);
+    expect(checkPreferences({ quick_buttons: [] })).toEqual([]);
+  });
+
+  it('checks each button', () => {
+    expect(
+      checkPreferences({
+        quick_buttons: [
+          { label: 1 },
+          { label: '', ingredient: { food_id: 'f:water', amount: -1 } },
+          { food: 'x' },
+        ],
+      }),
+    ).toEqual([
+      'preferences.quick_buttons[0]: label must be a string',
+      'preferences.quick_buttons[1].ingredient: amount must be a number more than 0',
+      'preferences.quick_buttons[2]: unknown field "food"',
+      'preferences.quick_buttons[2]: missing label',
+    ]);
+    expect(checkPreferences({})).toEqual(['preferences: missing quick_buttons']);
+  });
+});
+
+describe('checkUnitsKept', () => {
+  it('accepts a food that keeps each unit, edited, deleted, reordered or with new ones', () => {
+    const next: Food = {
+      ...egg,
+      units: [
+        unit('egg', 'M', 50),
+        { ...egg.units[0]!, name: 'XL', amount_in_base: 70, deleted_at: 1 },
+      ],
+    };
+    expect(checkUnitsKept(egg, next)).toEqual([]);
+  });
+
+  it('refuses a food that drops a unit or changes its id', () => {
+    expect(checkUnitsKept(egg, { ...egg, units: [] })).toEqual([
+      'foods[f:egg]: unit u:egg:L is gone (a unit is deleted, never removed)',
+    ]);
+    expect(
+      checkUnitsKept(egg, { ...egg, units: [{ ...egg.units[0]!, id: 'u:other' }] }),
+    ).toHaveLength(1);
+  });
+});
+
+describe('checkParents', () => {
+  const lookup = (foods: Food[]) => (id: string) => foods.find((f) => f.id === id);
+
+  it('resolves each food and unit of meals and quick buttons', () => {
+    const s = snapshot();
+    expect(checkParents(s, lookup(s.foods))).toEqual({ missing: [], problems: [] });
+  });
+
+  it('gives each missing food once, in order', () => {
+    const s = snapshot();
+    expect(checkParents(s, lookup([egg]))).toEqual({
+      missing: ['f:bread', 'f:water'],
+      problems: [],
     });
   });
 
-  describe('barcodes', () => {
-    it('are optional, 8 to 14 digits, and unique among products', () => {
-      expect(problemsAfter((d) => (d.products[0]!.barcode = '4006040002093'))).toEqual([]);
-      expect(problemsAfter((d) => (d.products[0]!.barcode = '12345'))).toEqual([
-        'product #1 "egg": barcode must be 8 to 14 digits',
-      ]);
-      expect(
-        problemsAfter((d) => {
-          d.products[0]!.barcode = '4006040002093';
-          d.products[1]!.barcode = '4006040002093';
-        }),
-      ).toEqual([
-        'product #2 "oat flakes": barcode 4006040002093 is also used by product #1 "egg"',
-      ]);
+  it('gives each ingredient whose food does not have its unit', () => {
+    const meals = [meal('m:9', 0, [ing(egg, 1, 'u:bread:slice'), ing(egg, 1, 'u:egg:L')])];
+    const preferences = { quick_buttons: [{ label: 'x', ingredient: ing(water, 1, 'u:glass') }] };
+    expect(checkParents({ meals, preferences }, lookup([egg, water]))).toEqual({
+      missing: [],
+      problems: [
+        'meals[m:9].ingredients[0]: food f:egg has no unit u:bread:slice',
+        'preferences.quick_buttons[0].ingredient: food f:water has no unit u:glass',
+      ],
     });
   });
 
-  describe('recipes', () => {
-    it('need at least one ingredient and one unit, with positive makes', () => {
-      expect(
-        problemsAfter((d) => {
-          d.recipes[0]!.ingredients = [];
-          d.recipes[0]!.units = [];
-        }),
-      ).toEqual([
-        'recipe #1 "oats": needs at least one unit: recipes are eaten only in their own units',
-        'recipe #1 "oats": ingredients must be a non-empty list',
-      ]);
-      expect(problemsAfter((d) => (d.recipes[0]!.units[0]!.makes = 0))).toEqual([
-        'recipe #1 "oats", unit #1: makes must be a positive number',
-      ]);
-    });
-
-    it('may have a unit named g: grams of the finished dish', () => {
-      expect(problemsAfter((d) => d.recipes[0]!.units.push(makes(410, 'g')))).toEqual([]);
-    });
-
-    it('refuse recipes that contain each other', () => {
-      expect(
-        problemsAfter((d) =>
-          d.recipes.push(
-            recipe('loop', [{ amount: 1, food: 'r:loop', unit: 'u:x' }], [makes(1, 'x')]),
-          ),
-        ),
-      ).toEqual(['recipes contain each other: "loop" → "loop"']);
-    });
-  });
-
-  describe('references', () => {
-    it('need an existing food and one of its units; g and ml only in a product’s bases', () => {
-      expect(
-        problemsAfter((d) => {
-          d.meals[0]!.ingredients.push({ amount: 1, food: 'p:gone', unit: 'g' });
-          d.meals[0]!.ingredients.push({ amount: 1, food: egg.id, unit: 'u:none' });
-          d.meals[0]!.ingredients.push({ amount: 100, food: oats.id, unit: 'g' });
-          d.meals[0]!.ingredients.push({ amount: 100, food: egg.id, unit: 'ml' });
-          d.meals[0]!.ingredients.push({ amount: 100, food: coffee.id, unit: 'g' });
-        }),
-      ).toEqual([
-        'meal #1 (2026-11-17T07:30:41.512Z), ingredient #3: refers to food p:gone, which does not exist',
-        'meal #1 (2026-11-17T07:30:41.512Z), ingredient #4: "egg" has no unit "u:none"',
-        'meal #1 (2026-11-17T07:30:41.512Z), ingredient #5: "oats" has no unit "g"',
-        'meal #1 (2026-11-17T07:30:41.512Z), ingredient #6: "egg" has no unit "ml"',
-        'meal #1 (2026-11-17T07:30:41.512Z), ingredient #7: "coffee" has no unit "g"',
-      ]);
-    });
-
-    it('need ids unique across all records', () => {
-      expect(problemsAfter((d) => (d.meals[0]!.id = egg.id))).toEqual([
-        'meal #1: id p:egg is also used by product #1 "egg"',
-      ]);
-      expect(problemsAfter((d) => (d.products[0]!.units[0]!.id = oats.id))).toEqual([
-        'recipe #1 "oats": id r:oats is also used by product #1 "egg", unit #1',
-      ]);
-    });
-  });
-
-  describe('meals', () => {
-    it('need a UTC timestamp, ingredients and positive amounts', () => {
-      expect(
-        problemsAfter((d) => {
-          d.meals[0]!.consumedAt = '2026-11-17T08:30';
-          d.meals[0]!.ingredients[1]!.amount = 0;
-        }),
-      ).toEqual([
-        'meal #1: consumedAt must be a UTC timestamp like 2026-11-17T07:30:41.512Z',
-        'meal #1, ingredient #2: amount must be a positive number',
-      ]);
-    });
-  });
-
-  describe('goals', () => {
-    it('need increasing UTC timestamps and positive targets; perDay is optional', () => {
-      expect(problemsAfter((d) => d.goals.push({ setAt: '2026-12-01T00:00:00.000Z' }))).toEqual([]);
-      expect(
-        problemsAfter((d) => {
-          d.goals.push({ perDay: { kcal: 0 }, setAt: '2026-11-01T18:20:05.114Z' });
-          d.goals.push({ setAt: '2026-12-01' });
-        }),
-      ).toEqual([
-        "goal set #2: setAt 2026-11-01T18:20:05.114Z must be after the previous goal set's 2026-11-01T18:20:05.114Z",
-        'goal set #2, perDay: kcal must be a positive number',
-        'goal set #3: setAt must be a UTC timestamp like 2026-11-17T07:30:41.512Z',
-      ]);
-    });
-  });
-
-  describe('quick buttons', () => {
-    it('need a clean label of at most 12 characters; an emoji counts as one', () => {
-      expect(
-        problemsAfter((d) => (d.settings.quickButtons[1]!.label = '👍🏽👍🏽👍🏽👍🏽👍🏽👍🏽👍🏽👍🏽👍🏽👍🏽👍🏽👍🏽')),
-      ).toEqual([]);
-      expect(
-        problemsAfter((d) => {
-          d.settings.quickButtons[0]!.label = 'morning coffee';
-          d.settings.quickButtons[1]!.label = ' x';
-          d.settings.quickButtons.push({ label: '' });
-        }),
-      ).toEqual([
-        'quick button #1: label must be at most 12 characters',
-        'quick button #2: label has extra spaces or is not in Unicode NFC form',
-        'quick button #3: label must be a non-empty text',
-      ]);
-    });
-
-    it('have food, amount and unit together or none, referring like an ingredient', () => {
-      expect(
-        problemsAfter((d) => {
-          raw(d.settings.quickButtons[1]!).amount = 1;
-          d.settings.quickButtons.push({ amount: 1, food: egg.id, label: 'e', unit: 'ml' });
-        }),
-      ).toEqual(['quick button #2: needs food, amount and unit together, or none of them']);
-      expect(
-        problemsAfter((d) =>
-          d.settings.quickButtons.push({ amount: 1, food: egg.id, label: 'e', unit: 'ml' }),
-        ),
-      ).toEqual(['quick button #3: "egg" has no unit "ml"']);
-    });
-
-    it('refuse unknown fields', () => {
-      expect(problemsAfter((d) => (raw(d.settings).theme = 'dark'))).toEqual([
-        'settings: unknown field "theme"',
-      ]);
-    });
+  it('resolves a deleted food and a deleted unit', () => {
+    const gone: Food = { ...egg, deleted_at: 5, units: [{ ...egg.units[0]!, deleted_at: 5 }] };
+    const meals = [meal('m:9', 0, [ing(gone, 1, 'u:egg:L')])];
+    expect(checkParents({ meals }, lookup([gone]))).toEqual({ missing: [], problems: [] });
   });
 });
