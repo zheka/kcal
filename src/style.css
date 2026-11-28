@@ -17,6 +17,7 @@
   --protein: #6aa1ff;
   --fat: #f2bf4a;
   --carbs: #b98cf0;
+  --fiber: #d0915c;
   --water: #5cc0f2;
   --tap: 48px;
   --radius: 10px;
@@ -760,7 +761,7 @@ select.input.base {
   font-size: 0.875rem;
 }
 
-/* Day chart: taken (faded), this meal (bright), remaining (empty) up to the goal line */
+/* Day chart: taken (faded), this meal (bright); a line at the minimum and one at the maximum */
 
 .chart {
   display: flex;
@@ -788,19 +789,23 @@ select.input.base {
   --color: var(--kcal);
 }
 
-.nutrient-protein {
+.nutrient-protein_g {
   --color: var(--protein);
 }
 
-.nutrient-fat {
+.nutrient-fat_g {
   --color: var(--fat);
 }
 
-.nutrient-carbs {
+.nutrient-carbs_g {
   --color: var(--carbs);
 }
 
-.nutrient-water {
+.nutrient-fiber_g {
+  --color: var(--fiber);
+}
+
+.nutrient-water_ml {
   --color: var(--water);
 }
 
@@ -866,15 +871,10 @@ select.input.base {
   white-space: nowrap;
 }
 
-/* Over the goal: the total turns red */
-.bar-column.over .bar-numbers,
-.bar-column.over .bar-meal-value {
-  color: var(--danger);
-}
-
 .bar-goal-text {
   color: var(--muted);
   font-size: 0.75rem;
+  text-align: center;
 }
 
 .chart-line {

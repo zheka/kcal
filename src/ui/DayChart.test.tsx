@@ -1,6 +1,7 @@
 import { cleanup, render } from '@testing-library/preact';
 import { afterEach, describe, expect, it } from 'vitest';
-import { fromValues } from '../core/nutrition';
+import { totalsOf } from '../core/nutrition';
+import type { Goals } from '../core/types';
 import { chartScales, DayChart } from './DayChart';
 
 /** Height of each bar's "taken" part, by nutrient. */
@@ -13,36 +14,54 @@ function takenHeights(container: Element): Record<string, string> {
   return heights;
 }
 
+const goals: Goals = {
+  at_least: { protein_g: 120, water_ml: 1500 },
+  at_most: { kcal: 2000, water_ml: 2000 },
+};
+const none: Goals = { at_least: {}, at_most: {} };
+
 afterEach(cleanup);
 
-describe('chart scales', () => {
-  it('share one scale among nutrients of the same unit; water and kcal have their own', () => {
-    const total = fromValues({ carbs: 160, fat: 40, kcal: 1500, protein: 100, water: 900 });
-    const scales = chartScales({ kcal: 2000, protein: 150, water: 2000 }, total);
+describe('the day chart', () => {
+  it('shares one scale among nutrients of the same unit; water and kcal have their own', () => {
+    const total = totalsOf({ carbs_g: 160, fat_g: 40, kcal: 1500, protein_g: 100, water_ml: 900 });
+    const scales = chartScales(goals, total);
     expect(scales.get('kcal')).toBe(2000);
-    // carbs (160 g, no goal) is above the protein goal (150 g)
+    // carbs (160 g, no goal) is above the protein goal (120 g)
     expect(scales.get('g')).toBe(160);
+    // the maximum, not the minimum
     expect(scales.get('ml')).toBe(2000);
   });
 
   it('draws equal amounts of the same unit equally high', () => {
     const { container } = render(
       <DayChart
-        goals={{ kcal: 2000, protein: 150, water: 2000 }}
-        taken={fromValues({ carbs: 75, fat: 30, kcal: 500, protein: 30, water: 500 })}
+        goals={goals}
+        taken={totalsOf({ carbs_g: 60, fat_g: 30, kcal: 500, protein_g: 30, water_ml: 500 })}
       />,
     );
     expect(takenHeights(container)).toEqual({
       kcal: '25%',
-      protein: '20%',
-      fat: '20%',
-      carbs: '50%',
-      water: '25%',
+      protein_g: '25%',
+      fat_g: '25%',
+      carbs_g: '50%',
+      fiber_g: '0%',
+      water_ml: '25%',
     });
   });
 
+  it('draws a line at the minimum and one at the maximum, and labels them', () => {
+    const { container } = render(<DayChart goals={goals} taken={totalsOf({})} />);
+    const column = (n: string) => container.querySelector(`.nutrient-${n}`)!;
+    expect(column('water_ml').querySelectorAll('.bar-goal')).toHaveLength(2);
+    expect(column('protein_g').querySelectorAll('.bar-goal')).toHaveLength(1);
+    expect(column('fat_g').querySelectorAll('.bar-goal')).toHaveLength(0);
+    const labels = [...container.querySelectorAll('.bar-goal-text')].map((e) => e.textContent);
+    expect(labels).toEqual(['≤ 2000', '≥ 120 g', 'no goal', 'no goal', 'no goal', '1500–2000 ml']);
+  });
+
   it('keeps an empty day flat', () => {
-    const { container } = render(<DayChart goals={null} taken={fromValues({})} />);
-    expect(Object.values(takenHeights(container))).toEqual(['0%', '0%', '0%', '0%', '0%']);
+    const { container } = render(<DayChart goals={none} taken={totalsOf({})} />);
+    expect(Object.values(takenHeights(container))).toEqual(['0%', '0%', '0%', '0%', '0%', '0%']);
   });
 });

@@ -1,26 +1,26 @@
 import { NUTRIENT_LABEL, NUTRIENT_UNIT, NUTRIENTS, type Nutrient } from '../config';
 import { formatNumber, formatNutrientValue } from '../core/format';
+import { goalLabel, goalOf } from '../core/goals';
 import { macroSplit } from '../core/meals';
-import { addNutrients, type Nutrients } from '../core/nutrition';
-import type { NutrientValues } from '../core/types';
+import { addTotals, type Totals } from '../core/nutrition';
+import type { Goals } from '../core/types';
 
 interface Props {
-  /** Targets valid on the day; null before the first goals. */
-  goals: NutrientValues | null;
+  goals: Goals;
   /** Eaten that day, apart from the meal being composed. */
-  taken: Nutrients;
+  taken: Totals;
   /** The meal being composed, if any. */
-  meal?: Nutrients;
+  meal?: Totals | undefined;
 }
 
 /**
  * The day, one bar per nutrient, filled from the bottom with what was taken (faded), then the
- * meal being composed (bright); with a goal, the rest up to the goal line is what remains.
- * Bars of the same unit share one scale, so equal amounts are equally high: 10 g of protein
- * and 10 g of fat. The macro split is listed below.
+ * meal being composed (bright); a line at the minimum and one at the maximum, if given
+ * (docs/ui-0.3.md, Goals in the chart). Bars of the same unit share one scale, so equal
+ * amounts are equally high: 10 g of protein and 10 g of fat. The macro split is listed below.
  */
 export function DayChart({ goals, taken, meal }: Props) {
-  const total = meal ? addNutrients(taken, meal) : taken;
+  const total = meal ? addTotals(taken, meal) : taken;
   const split = macroSplit(total);
   const scales = chartScales(goals, total);
 
@@ -32,7 +32,7 @@ export function DayChart({ goals, taken, meal }: Props) {
           <Bar
             key={n}
             nutrient={n}
-            goal={goals?.[n]}
+            goals={goals}
             taken={taken[n]}
             meal={meal?.[n]}
             scale={scales.get(NUTRIENT_UNIT[n]) ?? 0}
@@ -55,11 +55,12 @@ export function DayChart({ goals, taken, meal }: Props) {
  * The full height of the bars of each unit: the largest goal or total among the nutrients
  * measured in it.
  */
-export function chartScales(goals: NutrientValues | null, total: Nutrients): Map<string, number> {
+export function chartScales(goals: Goals, total: Totals): Map<string, number> {
   const scales = new Map<string, number>();
   for (const n of NUTRIENTS) {
     const unit = NUTRIENT_UNIT[n];
-    const highest = Math.max(goals?.[n] ?? 0, total[n]);
+    const { min, max } = goalOf(goals, n);
+    const highest = Math.max(min ?? 0, max ?? 0, total[n]);
     scales.set(unit, Math.max(scales.get(unit) ?? 0, highest));
   }
   return scales;
@@ -67,35 +68,36 @@ export function chartScales(goals: NutrientValues | null, total: Nutrients): Map
 
 function Bar({
   nutrient,
-  goal,
+  goals,
   taken,
   meal,
   scale,
   newScale,
 }: {
   nutrient: Nutrient;
-  goal: number | undefined;
+  goals: Goals;
   taken: number;
   meal: number | undefined;
   /** The amount at the full height of the bar. */
   scale: number;
   newScale: boolean;
 }) {
+  const { min, max } = goalOf(goals, nutrient);
+  const lines = [min, max].filter((v) => v !== undefined);
   const mealValue = meal ?? 0;
-  const sum = taken + mealValue;
   const pct = (v: number) => (scale > 0 ? `${(100 * v) / scale}%` : '0%');
   const unit = nutrient === 'kcal' ? '' : ` ${NUTRIENT_UNIT[nutrient]}`;
   const value = (v: number) => formatNutrientValue(v, nutrient);
+  const goal = goalLabel(goals, nutrient);
   const label =
     `${NUTRIENT_LABEL[nutrient]}: ${value(taken)}${unit} taken` +
     (meal === undefined ? '' : `, ${value(mealValue)}${unit} this meal`) +
-    (goal === undefined ? ', no goal' : `, goal ${value(goal)}${unit}`);
+    (lines.length === 0 ? ', no goal' : `, goal ${goal}`);
   const classes = [
     'bar-column',
     `nutrient-${nutrient}`,
-    goal === undefined ? 'no-goal' : '',
+    lines.length === 0 ? 'no-goal' : '',
     newScale ? 'new-scale' : '',
-    goal !== undefined && sum > goal ? 'over' : '',
   ];
 
   return (
@@ -104,13 +106,13 @@ function Bar({
       <div class="bar-track" role="img" aria-label={label}>
         <div class="bar-taken" style={{ height: pct(taken) }} />
         <div class="bar-meal" style={{ bottom: pct(taken), height: pct(mealValue) }} />
-        {goal !== undefined && <div class="bar-goal" style={{ bottom: pct(goal) }} />}
+        {lines.map((v, i) => (
+          <div key={i} class="bar-goal" style={{ bottom: pct(v) }} />
+        ))}
       </div>
       <span class="bar-numbers">{value(taken)}</span>
       {meal !== undefined && <span class="bar-meal-value">+ {value(mealValue)}</span>}
-      <span class="bar-goal-text">
-        {goal === undefined ? `${unit.trim() || 'kcal'} · no goal` : `/ ${value(goal)}${unit}`}
-      </span>
+      <span class="bar-goal-text">{goal}</span>
     </div>
   );
 }
