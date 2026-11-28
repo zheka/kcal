@@ -61,7 +61,7 @@ Food:
 
 FoodUnit:
   id: string
-  name: string
+  name: string             # "": no word ("1 cannoli"), as opposed to "1 mini cannoli"
   amount_in_base: number
   deleted_at?: string
 
@@ -105,7 +105,8 @@ QuickButton:
 - **A unit stays.** An edit never removes a unit from its food or changes its id; a delete
   sets `deleted_at`. Thus, each `unit_id` resolves.
 - **Unit names are unique in their food**, among units that are not deleted: trimmed, case
-  ignored. `g` and `ml` are not unit names. An undelete checks this again.
+  ignored. `g` and `ml` are not unit names. An undelete checks this again. `""` is a name
+  without a word; more than one unit may have it, and the editor warns.
 - **Shapes:** a food has a name, trimmed and not empty. Each amount is more than 0:
   `amount` and `amount_in_base`. A meal can have no ingredients.
 - **Else nothing is unique but ids.** Food names, barcodes, and foods in a meal can repeat. A
