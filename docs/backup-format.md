@@ -35,6 +35,9 @@ how a backup is written and read.
 - `version`: `kcal <semver>`. It marks the file as kcal data and versions its format. It is
   not the version of the app.
 - The other fields are the records of [storage.md](storage.md#the-data), deleted records too.
+- **An older database** (storage.md, Start and failures) is written as `exported_at`,
+  `stores` (each store as stored) and `version` (of that database). The app does not read
+  this file: it is the start of a move by hand ([convert.md](convert.md)).
 
 ## Writing
 

@@ -1,6 +1,7 @@
 import { normalizedJson } from '../core/canonical';
 import type { Entities, Food, Ingredient, Snapshot } from '../core/types';
 import { checkEntities, checkParents, checkUnitsKept } from '../core/validate';
+import { fromDbVersion, isCompatible, parseSemver, toDbVersion, versionTag } from '../core/version';
 
 /**
  * The store: the only user of the IndexedDB database `kcal` (docs/storage.md). One function for
@@ -45,30 +46,6 @@ const DATA_STORES = ['foods', 'meals', 'goals', 'preferences'] as const;
 const ONE = 'record';
 /** 0.2's API keys: kept in `kcal`, never read or exported. */
 const SECRETS = 'secrets';
-
-type Semver = [number, number, number];
-
-function parseSemver(version: string): Semver {
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
-  if (!match) throw new Error(`not a format version: ${version}`);
-  return match.slice(1).map(Number) as Semver;
-}
-
-/** The IndexedDB version of a format version: major × 1 000 000 + minor × 1 000 + patch. */
-function dbVersion([major, minor, patch]: Semver): number {
-  return major * 1_000_000 + minor * 1_000 + patch;
-}
-
-function semverOf(version: number): string {
-  return `${Math.floor(version / 1_000_000)}.${Math.floor(version / 1_000) % 1_000}.${version % 1_000}`;
-}
-
-/** The same major, or while 0.x, the same minor. */
-function compatible(a: number, b: number): boolean {
-  const [aMajor, aMinor] = parseSemver(semverOf(a));
-  const [bMajor, bMinor] = parseSemver(semverOf(b));
-  return aMajor === bMajor && (aMajor > 0 || aMinor === bMinor);
-}
 
 /** The data of a new database and of a reset: water, no goals, two quick buttons. */
 export function freshData(newId: () => string): Snapshot {
@@ -231,8 +208,11 @@ type State =
 export function createStore(options: StoreOptions = {}): Store {
   const factory = options.factory ?? indexedDB;
   const name = options.name ?? 'kcal';
-  const version = dbVersion(parseSemver(options.version ?? FORMAT_VERSION));
-  const versionTag = `kcal ${semverOf(version)}`;
+  const parsed = parseSemver(options.version ?? FORMAT_VERSION);
+  if (!parsed) throw new Error(`not a format version: ${options.version}`);
+  const semver = parsed;
+  const version = toDbVersion(semver);
+  const ownTag = versionTag(semver);
   const newId = () => crypto.randomUUID();
 
   let state: Promise<State> | undefined;
@@ -258,7 +238,7 @@ export function createStore(options: StoreOptions = {}): Store {
           // A new database, or 0.2's (only `secrets`, which stays as it is).
           createSchema(db, tx);
           writeAll(tx, initial ?? freshData(newId));
-        } else if (compatible(event.oldVersion, version)) {
+        } else if (isCompatible(fromDbVersion(event.oldVersion), semver)) {
           createSchema(db, tx);
         } else {
           older = true;
@@ -464,7 +444,7 @@ export function createStore(options: StoreOptions = {}): Store {
             );
             return Object.fromEntries(DATA_STORES.map((n, i) => [n, lists[i]!]));
           });
-          return { ok: true, value: { version: versionTag, stores } };
+          return { ok: true, value: { version: ownTag, stores } };
         }
         // An older database: at its own version, each store as stored (but `secrets`).
         const db = await done(factory.open(name));
@@ -473,7 +453,7 @@ export function createStore(options: StoreOptions = {}): Store {
           const tx = db.transaction(names, 'readonly');
           const lists = await Promise.all(names.map((n) => done(tx.objectStore(n).getAll())));
           const stores = Object.fromEntries(names.map((n, i) => [n, lists[i]!]));
-          return { ok: true, value: { version: `kcal ${semverOf(db.version)}`, stores } };
+          return { ok: true, value: { version: versionTag(fromDbVersion(db.version)), stores } };
         } finally {
           db.close();
         }

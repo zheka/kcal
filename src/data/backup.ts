@@ -1,125 +1,105 @@
-import { APP_NAME } from '../config';
-import { canonicalJson, fromDocument, toDocument } from '../core/canonical';
-import { isValidUtc } from '../core/time';
-import type { AppData } from '../core/types';
-import { validateAppData } from '../core/validate';
+import { canonicalJson, compareCodeUnits } from '../core/canonical';
+import type { Snapshot } from '../core/types';
+import { compareSemver, isCompatible, parseSemver, parseVersionTag } from '../core/version';
+import { FORMAT_VERSION, type Result, type StoredRecords } from './store';
 
 /**
- * The stored data as a document: a backup file, or what the app saves in the browser (the same
- * without `exportedAt`). Format: docs/backup-format.md.
- *
- * The version of the format, independent of app releases. While 0.x, a minor bump may break
- * (needs a migration) and a patch only adds optional fields.
+ * The backup file (docs/backup-format.md): written from the records that `exportAll` gives,
+ * and read into the records that `importAll` takes. The records themselves are checked by the
+ * store, not here.
  */
-export const SCHEMA_VERSION = '0.2.0';
-/** `version` of every kcal document: marks it as kcal data and versions it. */
-export const VERSION_TAG = `${APP_NAME} ${SCHEMA_VERSION}`;
 
-const DOCUMENT_FIELDS = [
-  'exportedAt',
-  'goals',
-  'meals',
-  'products',
-  'recipes',
-  'settings',
-  'version',
-];
+const OWN = parseSemver(FORMAT_VERSION)!;
 
-/** [major, minor, patch] of a kcal version, or null when it isn't one. */
-function parseVersion(version: unknown): [number, number, number] | null {
-  const match = typeof version === 'string' ? /^kcal (\d+)\.(\d+)\.(\d+)$/.exec(version) : null;
-  return match ? (match.slice(1).map(Number) as [number, number, number]) : null;
-}
+/** The fields of a backup document, each present. */
+const FIELDS = ['exported_at', 'foods', 'goals', 'meals', 'preferences', 'version'] as const;
 
-const OWN = parseVersion(VERSION_TAG)!;
-
-/** Whether a newer app wrote this version: the data is fine, and updating the app reads it. */
-export function isNewerVersion(version: unknown): boolean {
-  const parsed = parseVersion(version);
-  if (!parsed) return false;
-  const [major, minor, patch] = parsed;
-  const [ownMajor, ownMinor, ownPatch] = OWN;
-  return (
-    major > ownMajor ||
-    (major === ownMajor && minor > ownMinor) ||
-    (major === ownMajor && minor === ownMinor && patch > ownPatch)
-  );
-}
-
-/** A problem with the version, or null when this app can read it as it is. */
-export function versionProblem(version: unknown): string | null {
-  if (version === undefined) return `no version: this is not a ${APP_NAME} file`;
-  const parsed = parseVersion(version);
-  if (!parsed) return `version ${JSON.stringify(version)}: this is not a ${APP_NAME} file`;
-  if (isNewerVersion(version)) {
-    return `version "${version}" is newer than this app (${VERSION_TAG}): update the app`;
-  }
-  const [major, minor] = parsed;
-  if (major !== OWN[0] || minor !== OWN[1]) {
-    return `version "${version}" is from an older ${APP_NAME} (this app reads ${VERSION_TAG}) and can no longer be read`;
-  }
-  return null;
-}
+type Rec = Record<string, unknown>;
+const isRecord = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
- * Checks a whole document: its version, its fields and all its data. Returns every problem;
- * empty means it can be used as it is.
+ * The list in a fixed order: by `key`, then by id, by code unit. A record without a key (only
+ * in damaged data) goes after the others, in its stored order.
  */
-export function validateDocument(doc: unknown): string[] {
-  if (typeof doc !== 'object' || doc === null || Array.isArray(doc)) {
-    return ['the file must contain a JSON object'];
-  }
-  const record = doc as Record<string, unknown>;
-  const version = versionProblem(record.version);
-  // A file of another version can't be checked against this version's rules.
-  if (version) return [version];
-  const problems: string[] = [];
-  for (const key of Object.keys(record)) {
-    if (!DOCUMENT_FIELDS.includes(key)) problems.push(`unknown field "${key}"`);
-  }
-  if (
-    'exportedAt' in record &&
-    !(typeof record.exportedAt === 'string' && isValidUtc(record.exportedAt))
-  ) {
-    problems.push('exportedAt must be a UTC timestamp like 2026-11-17T07:30:41.512Z');
-  }
-  return [...problems, ...validateAppData(record)];
+function ordered(list: unknown[], key: (r: Rec) => number | string | undefined): unknown[] {
+  const id = (r: unknown) => (isRecord(r) && typeof r.id === 'string' ? r.id : undefined);
+  const keyOf = (r: unknown) => (isRecord(r) ? key(r) : undefined);
+  const compare = (a: unknown, b: unknown): number => {
+    const ka = keyOf(a);
+    const kb = keyOf(b);
+    if (ka === undefined || kb === undefined)
+      return (ka === undefined ? 1 : 0) - (kb === undefined ? 1 : 0);
+    const byKey =
+      typeof ka === 'number' && typeof kb === 'number'
+        ? ka - kb
+        : compareCodeUnits(String(ka), String(kb));
+    return byKey || compareCodeUnits(id(a) ?? '', id(b) ?? '');
+  };
+  return list.toSorted(compare);
 }
 
-export type ParseResult =
-  | { ok: true; data: AppData }
-  /** `newer`: a newer version of the app wrote it (the data is fine; this app can't read it). */
-  | { ok: false; problems: string[]; newer: boolean };
+const byId = (r: Rec) => (typeof r.id === 'string' ? r.id : undefined);
+const byTime = (r: Rec) => (Number.isFinite(r.consumed_at) ? (r.consumed_at as number) : undefined);
 
 /**
- * Reads a backup file or the saved data. All-or-nothing: any problem refuses the whole file.
- * Order is not data: the data comes back in canonical order.
+ * The backup file of the records: canonical JSON, the same bytes for the same data but
+ * `exported_at`. Damaged data is written as it is. An older database (another version) is
+ * written as `{ exported_at, stores, version }`, each store as stored: the start of a move by
+ * hand.
  */
-export function parseDocument(text: string): ParseResult {
+export function backupJson(records: StoredRecords, exportedAt: number): string {
+  const version = parseVersionTag(records.version);
+  const { stores } = records;
+  if (!version || compareSemver(version, OWN) !== 0) {
+    return canonicalJson({ exported_at: exportedAt, stores, version: records.version });
+  }
+  return canonicalJson({
+    exported_at: exportedAt,
+    foods: ordered(stores.foods ?? [], byId),
+    goals: stores.goals?.[0],
+    meals: ordered(stores.meals ?? [], byTime),
+    preferences: stores.preferences?.[0],
+    version: records.version,
+  });
+}
+
+const invalid = (problems: string[]): Result<never> => ({ ok: false, reason: 'invalid', problems });
+
+/**
+ * The records of a backup file, for `importAll`. All or nothing: a file with a problem is
+ * refused with its problems; a newer file gives `newer` (update the app). Order is not data.
+ */
+export function readBackup(text: string): Result<Snapshot> {
   let doc: unknown;
   try {
     doc = JSON.parse(text);
-  } catch (err) {
-    return { ok: false, problems: [`not valid JSON: ${(err as Error).message}`], newer: false };
+  } catch (error) {
+    return invalid([`not JSON: ${(error as Error).message}`]);
   }
-  const problems = validateDocument(doc);
-  if (problems.length > 0) {
-    const newer = isNewerVersion((doc as { version?: unknown } | null)?.version);
-    return { ok: false, problems, newer };
+  if (!isRecord(doc)) return invalid(['the file must have a JSON object']);
+
+  if (doc.version === undefined) return invalid(['no version: this is not a kcal file']);
+  const version = parseVersionTag(doc.version);
+  if (!version) return invalid([`version ${JSON.stringify(doc.version)}: this is not a kcal file`]);
+  if (compareSemver(version, OWN) > 0) return { ok: false, reason: 'newer' };
+  if (!isCompatible(version, OWN)) {
+    return invalid([
+      `version "${String(doc.version)}" is older, and this app (kcal ${FORMAT_VERSION}) does not read it: its data moves by hand`,
+    ]);
   }
-  return { ok: true, data: fromDocument(doc as Record<string, unknown>) };
-}
 
-/** The document as the app saves it: the data with its version, canonical. */
-export function documentJson(data: AppData): string {
-  return canonicalJson({ ...toDocument(data), version: VERSION_TAG });
-}
+  const problems: string[] = [];
+  for (const key of Object.keys(doc)) {
+    if (!FIELDS.includes(key as never)) problems.push(`unknown field "${key}"`);
+  }
+  for (const key of FIELDS) {
+    if (doc[key] === undefined) problems.push(`missing ${key}`);
+  }
+  if (doc.exported_at !== undefined && !Number.isSafeInteger(doc.exported_at)) {
+    problems.push('exported_at must be a time (an integer of milliseconds)');
+  }
+  if (problems.length > 0) return invalid(problems);
 
-/** A backup file's contents: the saved document plus when it was written. */
-export function serializeBackup(data: AppData, now: Date): string {
-  return canonicalJson({
-    ...toDocument(data),
-    exportedAt: now.toISOString(),
-    version: VERSION_TAG,
-  });
+  const { foods, goals, meals, preferences } = doc;
+  return { ok: true, value: { foods, goals, meals, preferences } as Snapshot };
 }
