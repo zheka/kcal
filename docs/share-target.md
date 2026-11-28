@@ -121,7 +121,8 @@ is deleted when the app takes it (storage.md).
 - **A form open when a share comes is lost.** Drafts live in memory and a share reloads the
   page. Acceptable for the debugging build. Options: accept it (sharing is mostly from the day
   screen); keep drafts in `sessionStorage`, which also survives Android killing the app in the
-  background, and keeps a taken share over a reload (preferred); `launch_handler` `focus-existing` with `launchQueue`, which avoids the
-  reload but probably doesn't deliver a POST's body on Android (to check first).
+  background, and keeps a taken share over a reload (preferred); `launch_handler`
+  `focus-existing` with `launchQueue`, which avoids the reload but probably doesn't deliver a
+  POST's body on Android (to check first).
 - **A share while a form is open**, once drafts survive: ask to replace it, or open a form of its
   own.

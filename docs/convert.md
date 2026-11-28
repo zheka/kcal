@@ -3,14 +3,16 @@
 This document is about the move of data from an older data model to the current one
 (`storage.md`). Status (2026-11-28): **proposed, not built.**
 
-The app does not migrate. A move is done once for each version, by hand and not in the app: a
-backup of the old version is converted on the side, step by step with its ambiguities settled
-for that backup, and imported. This document tells, for each version, what the move loses.
+The app does not convert data. A move is done once for each version that is not compatible
+(`storage.md`, Start and failures), by hand and not in the app: a backup of the old version is
+converted on the side, step by step with its ambiguities settled for that backup, and
+imported. This document tells, for each version, what the move loses.
 
 ## From 0.2
 
 0.3 does not read or remove the `localStorage` key `kcal`: the 0.2 data stays on the device
-until the move, even if the app updates before the backup is taken.
+until the move, even if the app updates before the backup is taken. Take the 0.2 backup before
+the update: after it, the data is reachable only with Chrome remote debugging.
 
 **Lost by design (agreed):**
 

@@ -43,8 +43,8 @@ backup:
 
 - **Export (first):** kcal writes the folder after a change, while it is open and online. One way
   only: the folder is never read back. This serves Gemini and gives a backup.
-- **Sync (later):** two devices, no server in between. The shape agreed in
-  [design.md](design.md#changes): records get `updatedAt` and tombstones; each device writes a file
+- **Sync (later):** two devices, no server in between. The shape: records with ids and
+  `deleted_at` ([storage.md](storage.md)), and sync adds `updated_at`; each device writes a file
   of its own changes and every device merges all of them, so no two devices ever write the same
   file.
 
@@ -74,9 +74,7 @@ Neither is a place the store keeps data: the export follows the store's changes 
 
 ## Order of work
 
-1. Fixes and the store refactor: the installed app's icon; import and export take in what other
-   windows saved; newer saved data offers Update app, never Start fresh; an async store behind a
-   storage interface, on `localStorage`.
+1. Fixes (the installed app's icon) and the store on IndexedDB ([storage.md](storage.md)).
 2. The share inbox and the share target's debugging build ([share-target.md](share-target.md)).
 3. The manual Gemini test above.
 4. The exchange format, then removing the AI from the app; what becomes of the lab and the
