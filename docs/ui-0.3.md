@@ -45,8 +45,36 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 - **Units:** a name and a size in the base (`slice: 30 g`). The name can be empty; the form
   warns about a name that repeats. The order is the picker order. The × of a unit deletes it,
   also if a meal uses it. A unit that is not saved yet goes from the draft.
+- **Barcodes** show as small links to Open Food Facts (`4006040007017 ↗`), each with × to
+  detach it. They come only from a scan (below). Each food form has the scan button.
 - **No recipes:** `RecipeForm` goes, and the recipe parts of the picker and the ingredient
   editor go.
+
+### Scans
+
+- **A barcode can be on more than one food**, and a food can have more than one barcode (one
+  for each pack). The app does not keep the data of Open Food Facts: it asks when it needs it.
+- **All data of a food comes from one source.** A fill from a barcode replaces the name, the
+  base and each value; a value that Open Food Facts does not give is empty.
+- **No data, no barcode.** If Open Food Facts cannot be reached, or does not know the code, the
+  scan fails with a message, and attaches nothing. It can still open a food that has the
+  barcode.
+- **A scan in a search** (the meal composer, the library) finds the foods that have the
+  barcode. In the meal composer, a food that it finds goes into the meal; in the library, it
+  opens.
+  - none: a new food form, filled from Open Food Facts, with the barcode (from the composer:
+    the new food goes into the meal on Done, as today);
+  - one: that food, without a question;
+  - more than one: a popup with the foods, to choose one.
+- **A scan in a new, empty food form** does not ask:
+  - no food has the barcode: the form is filled, and the barcode is attached;
+  - one food has it: the app drops this form and goes to that food (from a meal: the food goes
+    into the meal);
+  - more than one: the popup of a search scan, to choose one.
+- **A scan in a food form with data** opens a popup:
+  - **Fill this food from it:** attach the barcode, and fill the form from Open Food Facts;
+  - each food that has the barcode: drop this form and open that food;
+  - **Ignore:** drop the barcode; nothing changes.
 
 ## Screens
 
@@ -62,11 +90,10 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 
 ## Parked (to discuss)
 
-- **Deleted records on screen.** Proposed: "(deleted)" before the name; each search, picker and
-  list shows the deleted entries at the end; the editor offers a two-tap Undelete. Do deleted
-  meals follow the same rule? `storage.md` (Deleted records) then tells only the store.
-- **Barcodes:** unique or not, an entity of their own or not, what a scan does (also for a
-  deleted food), and if the screens show them.
+- **Deleted records on screen**, also deleted foods that a scan finds. Proposed: "(deleted)"
+  before the name; each search, picker and list shows the deleted entries at the end; the
+  editor offers a two-tap Undelete. Do deleted meals follow the same rule? `storage.md`
+  (Deleted records) then tells only the store.
 
 ## Later (after the port)
 
@@ -74,6 +101,7 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 - A better goal chart: the band between minimum and maximum, red over the maximum.
 - Values are typed per 100, or per a unit that the form adds at once (maybe without a name).
 - The conflict popup highlights the entities that changed.
+- A store of Open Food Facts data, by barcode: an added store, so no move.
 
 ## Order of work
 
