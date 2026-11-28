@@ -1,6 +1,6 @@
 # Storage
 
-This document is the design of all data that kcal keeps in the browser. Status (2026-11-27):
+This document is the design of all data that kcal keeps in the browser. Status (2026-11-28):
 **proposed, not built.** It replaces the `localStorage` storage and the 0.2.x data model.
 
 ## What the app keeps, and where
@@ -25,11 +25,11 @@ The app asks for persistent storage, so the browser does not delete any of it.
    its writes. The code in it is synchronous: it waits only for IndexedDB requests.
 3. **A local change names the old and the new state of each entity that it touches.** It
    writes only if the old state is the stored state.
-4. **A child needs its parent:** ingredient → food (and its unit). A parent
-   edit never makes a child invalid. Thus, each check is local: it reads the entity and its
-   parents.
-5. **The user does not delete records.** A delete sets `deleted_at`. The garbage collection
-   deletes the record later, when nothing uses it.
+4. **A child needs its parent:** ingredient → food (and its unit). A parent edit never makes
+   a child invalid. Thus, each check is local: it reads the entity and its parents.
+5. **The user does not delete records.** A delete sets `deleted_at`. For the store, a deleted
+   record is an ordinary record: only the screens (and later the garbage collection) treat it
+   as deleted.
 6. **Nothing throws to the screens.** Each call gives a result. The store has no signals.
 
 ## The data
@@ -89,19 +89,21 @@ QuickButton:
 ```
 
 - **Names:** stored fields are snake_case. A boolean starts with `is_`. A reference is
-  `<entity>_id`. Ids are UUIDs that the client makes. Times are UTC, to the millisecond.
+  `<entity>_id`. Ids are UUIDs that the client makes; no two records or units have the same
+  id. Times are UTC, to the millisecond.
 - **Base.** A food has one base: g or ml. Its label gives values for 100 of it. Its units give
-  their size in it (`slice`: 30). A change of `is_base_in_ml` is a relabel: no number
-  changes. Two bases are two foods ("honey" in g, "honey" in ml).
+  their size in it (`slice`: 30): an ingredient is `amount × amount_in_base` of the base, with
+  1 for the base unit. A change of `is_base_in_ml` is a relabel: no number changes. Two bases
+  are two foods ("honey" in g, "honey" in ml).
 - **The base unit** is not stored: an ingredient without `unit_id` is in it. For the pickers,
   a snapshot makes one for each food: its name is `g` or `ml` (from the label), and its size
   is 1. It is not edited or deleted; it is deleted if its food is.
 - **Food units** are for amounts that repeat (a slice, an egg L, a cup). Anything else is in
-  g or ml. A unit is live: a new size changes each meal in it, as the label does. Before Save,
-  the editor shows how many meals use the unit. A new food has no named units. A picker
-  shows the base unit first, then the named units in their order.
+  g or ml. A unit is live: a new size changes each meal in it, as the label does. A new food
+  has no named units. A picker shows the base unit first, then the named units in their
+  order.
 - **A unit stays.** An edit never removes a unit from its food or changes its id; a delete
-  sets `deleted_at`. Thus, each `unit_id` resolves. Only the garbage collection removes units.
+  sets `deleted_at`. Thus, each `unit_id` resolves.
 - **Unit names are unique in their food**, among units that are not deleted: trimmed, case
   ignored. `g` and `ml` are not unit names. An undelete checks this again.
 - **Shapes:** a food has a name, trimmed and not empty. Each amount is more than 0:
@@ -109,14 +111,13 @@ QuickButton:
 - **Else nothing is unique but ids.** Food names, barcodes, and foods in a meal can repeat. A
   form shows a hint for a food with the same name and base. A scan that finds two foods shows
   both.
-- **Nutrients:** add a nutrient as a new optional field; old records do not have it. Remove a
-  nutrient only with a migration, which deletes its values.
+- **Nutrients:** each value is 0 or more, or not given. Add a nutrient as a new optional
+  field; old records do not have it. Remove a nutrient only with a migration, which deletes
+  its values.
 - **Goals:** a nutrient in `at_least` and `at_most` is a range, with `at_least ≤ at_most`.
-  Each number is 0 or more. There are no past goals: a past day shows the current ones.
-- **Indexes:** `foods.barcodes`, `meals.consumed_at`, and `meals.food_ids`. The database
-  writes this last field (the foods of the ingredients) for the index, and removes it on a
-  read. The database version is the
-  schema version.
+  There are no past goals: a past day shows the current ones.
+- **Indexes:** `foods.barcodes` and `meals.consumed_at`. The database version is the schema
+  version.
 
 ## Local changes
 
@@ -142,7 +143,8 @@ and the screen reads again (a screen that stays calls `reload`). A `conflict` gi
 state of each id that failed. The form shows the fields where it is not `old`, and the user
 keeps the draft (a new `apply`, with the stored state as `old`) or takes the stored state.
 
-**Deleted records** stay until the garbage collection; an undelete removes `deleted_at`. The
+**Deleted records** stay; an undelete removes `deleted_at`. A new ingredient may use a deleted
+food or unit (a form opened before the delete). The
 day, its totals and recent foods do not show deleted meals. A unit is deleted if it or its
 food is. Search, editors and old meals show "(deleted) nutella"; the pickers do not.
 
@@ -153,9 +155,6 @@ Each is one transaction on all data stores.
 - **Import:** checks all data, clears the data stores, writes all records.
 - **Reset** ("Delete all data"): clears the data stores and writes fresh data: water (in ml),
   a quick button for 250 ml of it, and an empty quick button.
-- **Garbage collection**, after each start, of what was deleted 7 days ago or more: meals;
-  then units that no meal (deleted or not) and no quick button uses (it writes their foods);
-  then foods that no meal (deleted or not) and no quick button uses.
 - **Export** is `read('all')` (below), written as a backup document.
 
 ## Reads
@@ -174,7 +173,7 @@ foods and units) and the meals of the query. Thus, each reference in it resolves
 ## Start and failures
 
 Open `kcal` at the schema version of this app. If it has no data, write fresh data (as reset).
-Then run the garbage collection. Calls wait for the start.
+Calls wait for the start.
 
 - `newer`: the open fails with `VersionError`, or a newer tab sends `versionchange`. The
   database closes its connection at once, so the other tab can upgrade.
@@ -216,8 +215,7 @@ interface Store { // never throws
 function useSnapshot(query: MealQuery): { snapshot?: Snapshot; failure?: Failure; reload(): void };
 ```
 
-The store runs `collectGarbage(now)` after the start; tests call it with a later `now`. The
-backup is `{ version: 'kcal 0.3.0', foods, meals, goals, settings }`.
+The backup is `{ version: 'kcal 0.3.0', foods, meals, goals, settings }`.
 
 ## Secrets
 
@@ -241,6 +239,9 @@ and read rule has a test; the conversion script has one. E2E: blocked storage.
 
 - **Dish:** a named group of ingredients in a meal. Later.
 - **Numbers:** precision and rounding.
+- **Garbage collection:** not in the first version; deleted records stay. Later: remove what
+  nothing uses, some days after its delete. It writes foods (to remove units), so a form on
+  such a food gets a `conflict` that shows no change.
 - **Undelete of meals** in the UI. **Totals with values not given** (no `fiber_g`)?
 - **Shares on reload** (`sessionStorage`)?
 - **`backup-format.md` and `design.md`** still tell the 0.2 model. Update them to this one.
