@@ -10,9 +10,11 @@ imported. This document tells, for each version, what the move loses.
 
 ## From 0.2
 
-0.3 does not read or remove the `localStorage` key `kcal`: the 0.2 data stays on the device
-until the move, even if the app updates before the backup is taken. Take the 0.2 backup before
-the update: after it, the data is reachable only with Chrome remote debugging.
+0.3 does not read or remove the `localStorage` key `kcal`, or the store `secrets` (the API
+keys) of the 0.2 database `kcal`: the 0.2 data stays on the device until the move, even if the
+app updates before the backup is taken. A cleanup build after the move removes them. Take the
+0.2 backup before the update: after it, the data is reachable only with Chrome remote
+debugging. The API key is entered again in the settings.
 
 **Lost by design (agreed):**
 

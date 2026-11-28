@@ -14,8 +14,8 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
   `src/core`, calculated once for each snapshot. Signals keep only UI state (the router,
   drafts), not data.
 - **A screen reads when it opens**, and holds its snapshot. The day screen reads its day. The
-  meal form reads from 30 days ago (recent foods, last amounts), or from the day of an older
-  meal.
+  meal composer reads its meal's day (the other meals, for the chart) and the last 30 days
+  (recent foods, last amounts): one range, from the earlier of the two starts.
 - **A screen reads again when the page becomes visible** (`visibilitychange`): an app resumed
   the next day shows what other windows wrote. A form reads again too, but keeps its `old` and
   its draft: only what it shows around the draft changes, and Save gives `conflict` if the

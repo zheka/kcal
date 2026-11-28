@@ -12,7 +12,7 @@ This document is the design of all data that kcal keeps in the browser. Status (
 | Shares (the inbox) | IndexedDB `kcal-share`: `inbox`                            | no          | service worker, app  |
 | Lab data           | IndexedDB `kcal-lab-*`                                     | no          | lab pages            |
 | App files          | Cache Storage (Workbox precache)                           | no          | service worker       |
-| Old stored data    | `localStorage` key `kcal`: not read (see `convert.md`)     | —           | versions up to 0.2.x |
+| Old stored data    | `localStorage` key `kcal`; `kcal`: `secrets`; not read     | —           | versions up to 0.2.x |
 
 The app asks for persistent storage. If the browser grants it, it does not delete the data to
 free space.
@@ -147,7 +147,8 @@ its food is. The callers decide how to show deleted records.
 
 ## Global operations
 
-Each is one transaction on all stores of `kcal`.
+Each is one transaction on all data stores of `kcal` (`foods`, `meals`, `goals`,
+`preferences`).
 
 - **Import:** checks all records, clears the stores, writes the records.
 - **Reset** ("Delete all data"): clears the stores and writes fresh data: water (in ml), no
@@ -180,8 +181,8 @@ higher. **Compatible** is the same major, or while `0.x`, the same minor. A new 
 Open `kcal` at the version of this app. **The app does not convert data:**
 
 - No database (a new device), or one with no data stores (version 1: 0.2's `kcal`, with only
-  `secrets`): the upgrade removes the old stores, creates all stores and writes fresh data (as
-  reset). It reads nothing old. Thus, the 0.2 API key goes.
+  `secrets`): the upgrade creates the data stores and writes fresh data (as reset). It does not
+  read or remove the old store `secrets`: a cleanup build after the move removes it.
 - An older compatible database: the upgrade adds only what the schema needs (an index). It
   does not change records.
 - An older database with data that is not compatible: the open stops the upgrade, and gives
