@@ -61,6 +61,7 @@ export default defineConfig({
     // A fixed time zone with daylight saving, so tests of local times are the same everywhere.
     env: { TZ: 'Europe/Berlin' },
     include: ['src/**/*.test.{ts,tsx}'],
+    setupFiles: ['src/testSetup.ts'],
   },
 });
 

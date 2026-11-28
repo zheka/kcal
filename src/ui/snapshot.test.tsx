@@ -194,8 +194,10 @@ describe('failures for the app', () => {
     // The newer window's open closes this window's connection (versionchange).
     expect((await createStore({ factory, version: '0.3.1' }).read({})).ok).toBe(true);
     act(() => seen.reload());
-    await waitFor(() => expect(fatal.value).toEqual({ ok: false, reason: 'newer' }));
-    expect(seen.failure).toEqual({ ok: false, reason: 'newer' });
+    await waitFor(() => {
+      expect(fatal.value).toEqual({ ok: false, reason: 'newer' });
+      expect(seen.failure).toEqual({ ok: false, reason: 'newer' });
+    });
   });
 
   it('unavailable: the database does not open', async () => {
