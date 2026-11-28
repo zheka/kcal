@@ -6,6 +6,7 @@ import { CloseIcon, MenuIcon } from './icons';
 import { MenuScreen } from './MenuScreen';
 import { ProblemScreen } from './ProblemScreen';
 import { ReadFailed } from './ReadFailed';
+import { SettingsScreen } from './SettingsScreen';
 import { goBack, navigate, paths, route, today, type Screen } from './router';
 import { fatal, isAppFailure } from './shell';
 import { useSnapshot, useStore } from './snapshot';
@@ -49,7 +50,7 @@ function viewOf(screen: Screen, path: string): View {
     case 'goals':
       return { title: 'Goals', body: <GoalsScreen path={path} /> };
     case 'settings':
-      return { title: 'Settings', body: <NotPorted /> };
+      return { title: 'Settings', body: <SettingsScreen /> };
     case 'menu':
       return { title: 'Menu', body: <MenuScreen /> };
     case 'not-found':
