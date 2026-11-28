@@ -1,7 +1,8 @@
 # The 0.3 UI: the port
 
 This document is the plan for the screens on the 0.3 data model ([storage.md](storage.md)).
-Status (2026-11-28): **agreed, nothing built**, except the questions under Parked.
+Status (2026-11-28): **agreed**. Built: the data layer (step 1, but `inbox.ts`) and the app
+shell (step 2).
 
 **Scope: a plain port.** The screens of today stay, with their behaviour. A screen changes only
 where the 0.3 model makes it change. Each change is minimal first; improvements come after
@@ -107,7 +108,15 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
   base with it.
 - **Values:** per 100 of the base, or "per [unit ▾]" as today. On save, the form changes them
   to per 100, rounded to 3 decimals at most.
-- **Units:** parked (below).
+- **Units:** one row for each live unit, in their order: `1 [name] = [size] g`, and × to
+  delete it. Then **＋ Add unit**. Then each deleted unit as a line of text, not editable:
+  "(deleted) slice · 30 g".
+  - The row shows the base of the food as text: it changes with the g | ml switch.
+  - × on a stored unit sets `deleted_at`: the unit goes to the deleted lines. × on a unit that
+    this draft added removes it. × works also on a unit that meals use: they show "(deleted)
+    slice".
+  - The size must be more than 0: the form does not save without it. An empty name, or one
+    that repeats among the live units, gets a warning, as other names do.
 - **Barcodes** show as small links to Open Food Facts (`4006040007017 ↗`), each with × to
   detach it. They come only from a scan (below). Each food form has the scan button.
 - **No recipes:** `RecipeForm` goes, and the recipe parts of the picker and the ingredient
@@ -152,12 +161,6 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 - **A quick button** shows its own label, also when its food is deleted. The meal that it opens
   shows "(deleted) water".
 
-## Parked (to discuss)
-
-- **Units in the food form**: how to show, edit, add, delete and undelete them. A draft: the
-  live units as rows (name and size, editable, × to delete); then **＋ Add a unit**; then the
-  deleted units, one button each ("(deleted) slice · 30 g"), with a second tap to undelete.
-
 ## Screens
 
 | Screen        | What changes                                                                                                        |
@@ -176,6 +179,7 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 - A better goal chart: the band between minimum and maximum, red over the maximum.
 - Values are typed per 100, or per a unit that the form adds at once (maybe without a name).
 - After a merge, the form highlights the fields that the other window changed.
+- Undelete a unit in the food form (a second tap on its deleted line).
 - A store of Open Food Facts data, by barcode: an added store, so no move.
 
 ## Order of work
