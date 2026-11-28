@@ -1,9 +1,10 @@
 import type { JSX } from 'preact';
-import type { Failure } from '../data/store';
 import { dropDraft } from './drafts';
+import { DayNav, DayScreen } from './DayScreen';
 import { CloseIcon, MenuIcon } from './icons';
 import { MenuScreen } from './MenuScreen';
 import { ProblemScreen } from './ProblemScreen';
+import { ReadFailed } from './ReadFailed';
 import { goBack, navigate, paths, route, today, type Screen } from './router';
 import { fatal, isAppFailure } from './shell';
 import { useSnapshot, useStore } from './snapshot';
@@ -13,14 +14,25 @@ interface View {
   body: JSX.Element;
   /** The day screens: the menu button in place of Close. */
   root?: boolean;
+  /** In place of the title (the day screens: ‹ date ›). */
+  header?: JSX.Element;
+}
+
+function dayView(date: string): View {
+  return {
+    title: date,
+    header: <DayNav date={date} />,
+    body: <DayScreen date={date} />,
+    root: true,
+  };
 }
 
 function viewOf(screen: Screen): View {
   switch (screen.kind) {
     case 'today':
-      return { title: today.value, body: <NotPorted />, root: true };
+      return dayView(today.value);
     case 'day':
-      return { title: screen.date, body: <NotPorted />, root: true };
+      return dayView(screen.date);
     case 'new-meal':
       return { title: 'New meal', body: <NotPorted /> };
     case 'meal':
@@ -52,30 +64,8 @@ const NO_MEALS = { ids: [] };
  */
 function NotPorted() {
   const { failure, reload } = useSnapshot(NO_MEALS);
-  if (failure && !isAppFailure(failure)) {
-    return (
-      <div class="actions column">
-        <p class="error">Could not read the data: {messageOf(failure)}</p>
-        <button type="button" class="button" onClick={reload}>
-          Try again
-        </button>
-      </div>
-    );
-  }
+  if (failure && !isAppFailure(failure)) return <ReadFailed failure={failure} reload={reload} />;
   return <p class="empty">Not ported yet.</p>;
-}
-
-function messageOf(failure: Failure): string {
-  switch (failure.reason) {
-    case 'invalid':
-      return failure.problems.join('; ');
-    case 'storage':
-    case 'unavailable':
-    case 'unexpected':
-      return failure.message;
-    default:
-      return failure.reason;
-  }
 }
 
 /** The shell: the screen of the route, or the full screen of a failure for the app. */
@@ -85,11 +75,11 @@ export function App() {
   if (failure) return <ProblemScreen failure={failure} store={store} />;
 
   const { path, screen } = route.value;
-  const { title, body, root } = viewOf(screen);
+  const { title, body, root, header } = viewOf(screen);
   return (
     <div class="app">
       <header class="topbar">
-        <h1>{title}</h1>
+        {header ?? <h1>{title}</h1>}
         {root ? (
           <button
             type="button"

@@ -1,4 +1,5 @@
-import type { AppData, Product } from '../core/types';
+import type { AppData, Ingredient, Product } from '../core/types';
+import { navigate, paths } from './router';
 
 /**
  * Unsaved forms, kept while the user leaves them for another screen (e.g. to create a
@@ -16,6 +17,22 @@ export function keepDraft(key: string, draft: unknown): void {
 
 export function dropDraft(key: string): void {
   drafts.delete(key);
+}
+
+/**
+ * How a new meal starts, before its composer opens (docs/ui-0.3.md, Routes): the draft of its
+ * path, until the composer makes its own draft of it.
+ */
+export interface MealStart {
+  kind: 'meal-start';
+  ingredients: Ingredient[];
+}
+
+/** Opens a new meal on `date`, with these ingredients (a quick button's). */
+export function startMeal(date: string, ingredients: Ingredient[]): void {
+  const path = paths.newMeal(date);
+  keepDraft(path, { kind: 'meal-start', ingredients } satisfies MealStart);
+  navigate(path);
 }
 
 /**

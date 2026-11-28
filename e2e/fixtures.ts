@@ -116,6 +116,11 @@ export function seedDatabase(page: Page, data: ReturnType<typeof sampleData>): P
         request.onerror = () => reject(request.error);
         request.onsuccess = () => {
           const db = request.result;
+          if (!db.objectStoreNames.contains('foods')) {
+            db.close();
+            reject(new Error('the app has not made its database'));
+            return;
+          }
           const stores = ['foods', 'meals', 'goals', 'preferences'];
           const tx = db.transaction(stores, 'readwrite');
           for (const name of stores) tx.objectStore(name).clear();
@@ -140,9 +145,12 @@ export function seedDatabase(page: Page, data: ReturnType<typeof sampleData>): P
  */
 export const test = base.extend<{ seeded: Page }>({
   seeded: async ({ page }, use) => {
-    await page.goto('#/menu');
-    await expect(page.getByRole('heading', { name: 'Menu' })).toBeVisible();
+    // The day reads, so the store opens: the database and its schema are there once it shows.
+    await page.goto('#/');
+    await expect(page.getByRole('region', { name: 'Day chart' })).toBeVisible();
     await seedDatabase(page, sampleData(new Date()));
+    // Away from the app: the test's first goto starts it again, on the sample day.
+    await page.goto('about:blank');
     await use(page);
   },
 });

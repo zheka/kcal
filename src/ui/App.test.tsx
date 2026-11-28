@@ -68,8 +68,8 @@ describe('routes', () => {
   });
 
   it('opens the menu from the day', () => {
-    start(storeWith(), '/day/2026-11-28');
-    expect(title()).toBe('2026-11-28');
+    start(storeWith(), '/day/2020-11-28');
+    expect(title()).toBe('Sat, Nov 28');
     click('Menu');
     expect(route.value.screen).toEqual({ kind: 'menu' });
   });
