@@ -31,7 +31,7 @@ describe('the update request', () => {
       categories: ['en:skyrs'],
       serving: 150,
       liquid: false,
-      per100: { kcal: 63, protein: 11, fat: 0.2, carbs: 4 },
+      per100: { kcal: 63, protein_g: 11, fat_g: 0.2, carbs_g: 4 },
     };
     const m = meal([
       photo('a'),

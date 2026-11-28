@@ -1,150 +1,212 @@
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
-import { appData, egg, ing, makes, meal, oatFlakes, recipe, water } from '../core/testData';
-import {
-  documentJson,
-  isNewerVersion,
-  parseDocument,
-  serializeBackup,
-  validateDocument,
-  VERSION_TAG,
-  versionProblem,
-} from './backup';
+import { bread, egg, ing, meal, snapshot, water } from '../core/testData';
+import type { Snapshot } from '../core/types';
+import { backupJson, readBackup } from './backup';
+import { createStore, type Result, type StoredRecords } from './store';
 
-const oats = recipe('oats', [ing(oatFlakes, 60)], [makes(1, 'bowl')]);
-const data = appData({
-  goals: [{ perDay: { kcal: 2000, water: 2000 }, setAt: '2026-11-01T18:20:05.114Z' }],
-  meals: [meal('2026-11-17T07:30:41.512Z', [ing(egg, 2, 'u:piece'), ing(water, 330, 'ml')])],
-  products: [egg, oatFlakes, water],
-  recipes: [oats],
-  settings: { quickButtons: [{ label: '🍽️' }] },
-});
-const now = new Date('2026-11-17T19:45:03.207Z');
+const AT = 1795895103207;
 
-describe('versions', () => {
-  it('accepts its own version', () => {
-    expect(VERSION_TAG).toBe('kcal 0.2.0');
-    expect(versionProblem('kcal 0.2.0')).toBeNull();
-  });
-
-  it('refuses newer versions, older minors and non-kcal files', () => {
-    expect(versionProblem('kcal 0.2.1')).toMatch(/newer than this app .*update the app/);
-    expect(versionProblem('kcal 0.1.1')).toBe(
-      'version "kcal 0.1.1" is from an older kcal (this app reads kcal 0.2.0) and can no longer be read',
-    );
-    expect(versionProblem(undefined)).toBe('no version: this is not a kcal file');
-    expect(versionProblem('other 0.1.0')).toMatch(/not a kcal file/);
-  });
-
-  it('tells data a newer app wrote from data that is broken', () => {
-    for (const v of ['kcal 0.2.1', 'kcal 0.3.0', 'kcal 1.0.0'])
-      expect(isNewerVersion(v)).toBe(true);
-    for (const v of ['kcal 0.2.0', 'kcal 0.1.9', 'other 9.0.0', undefined, 3]) {
-      expect(isNewerVersion(v)).toBe(false);
-    }
-    const newer = parseDocument(JSON.stringify({ version: 'kcal 0.3.0', dishes: [] }));
-    expect(!newer.ok && newer.newer).toBe(true);
-    const broken = parseDocument(JSON.stringify({ version: 'kcal 0.2.0', goals: {} }));
-    expect(!broken.ok && broken.newer).toBe(false);
-    const notJson = parseDocument('{');
-    expect(!notJson.ok && notJson.newer).toBe(false);
-  });
+/** The records that `exportAll` gives for a snapshot. */
+const records = (s: Snapshot): StoredRecords => ({
+  version: 'kcal 0.3.0',
+  stores: { foods: s.foods, meals: s.meals, goals: [s.goals], preferences: [s.preferences] },
 });
 
-describe('backup', () => {
-  it('is deterministic: alphabetical fields, canonical order, exportedAt the only difference', () => {
-    const text = serializeBackup(data, now);
-    expect(Object.keys(JSON.parse(text))).toEqual([
-      'exportedAt',
-      'goals',
-      'meals',
-      'products',
-      'recipes',
-      'settings',
-      'version',
-    ]);
-    expect(text.endsWith('\n')).toBe(true);
-    const shuffled = { ...data, products: [water, oatFlakes, egg] };
-    expect(serializeBackup(shuffled, now)).toBe(text);
-    expect(text).toContain('"exportedAt": "2026-11-17T19:45:03.207Z"');
-    expect(text).toContain('"perG": {\n        "carbs": 0.007,\n        "fat": 0.095,');
-  });
+function value<T>(result: Result<T>): T {
+  if (!result.ok) throw new Error(`not ok: ${JSON.stringify(result)}`);
+  return result.value;
+}
 
-  it('omits empty lists and objects, and reads them back as empty', () => {
-    const text = serializeBackup(appData({ products: [oatFlakes] }), now);
-    expect(JSON.parse(text)).toEqual({
-      exportedAt: '2026-11-17T19:45:03.207Z',
-      products: [{ id: oatFlakes.id, name: 'oat flakes', perG: oatFlakes.perG }],
-      version: 'kcal 0.2.0',
-    });
-    const parsed = parseDocument(text);
-    expect(parsed.ok && parsed.data).toEqual(appData({ products: [oatFlakes] }));
-  });
-
-  it('accepts explicit empty lists and objects, written back omitted', () => {
-    const doc = {
-      goals: [{ perDay: {}, setAt: '2026-11-01T18:20:05.114Z' }],
-      meals: [],
-      products: [{ ...oatFlakes, units: [] }],
-      settings: { quickButtons: [] },
-      version: 'kcal 0.2.0',
+describe('backupJson', () => {
+  it('writes the document: fields in order, lists in order, 2 spaces, a final newline', () => {
+    const s: Snapshot = {
+      foods: [water],
+      meals: [meal('m:1', 5, [ing(water, 250)])],
+      goals: { at_least: {}, at_most: { kcal: 2000 } },
+      preferences: { quick_buttons: [{ label: '🍽️' }] },
     };
-    const parsed = parseDocument(JSON.stringify(doc));
-    expect(parsed.ok && JSON.parse(documentJson(parsed.data))).toEqual({
-      goals: [{ setAt: '2026-11-01T18:20:05.114Z' }],
-      products: [{ id: oatFlakes.id, name: 'oat flakes', perG: oatFlakes.perG }],
-      version: 'kcal 0.2.0',
+    expect(backupJson(records(s), AT)).toBe(`{
+  "exported_at": ${AT},
+  "foods": [
+    {
+      "barcodes": [],
+      "id": "f:water",
+      "label": {
+        "is_base_in_ml": true,
+        "per_100": {
+          "kcal": 0,
+          "water_ml": 100
+        }
+      },
+      "name": "water",
+      "units": []
+    }
+  ],
+  "goals": {
+    "at_least": {},
+    "at_most": {
+      "kcal": 2000
+    }
+  },
+  "meals": [
+    {
+      "consumed_at": 5,
+      "id": "m:1",
+      "ingredients": [
+        {
+          "amount": 250,
+          "food_id": "f:water"
+        }
+      ]
+    }
+  ],
+  "preferences": {
+    "quick_buttons": [
+      {
+        "label": "🍽️"
+      }
+    ]
+  },
+  "version": "kcal 0.3.0"
+}
+`);
+  });
+
+  it('writes each list, also when empty', () => {
+    const empty = {
+      foods: [],
+      meals: [],
+      goals: { at_least: {}, at_most: {} },
+      preferences: { quick_buttons: [] },
+    };
+    expect(JSON.parse(backupJson(records(empty), AT))).toEqual({
+      ...empty,
+      exported_at: AT,
+      version: 'kcal 0.3.0',
     });
   });
 
-  it('round-trips byte for byte', () => {
-    const text = serializeBackup(data, now);
-    const parsed = parseDocument(text);
-    expect(parsed.ok).toBe(true);
-    expect(parsed.ok && serializeBackup(parsed.data, now)).toBe(text);
-    expect(parsed.ok && documentJson(parsed.data)).toBe(documentJson(data));
+  it('gives the same bytes for the same data in another order; keeps the order of user lists', () => {
+    const s = snapshot();
+    const shuffled: Snapshot = { ...s, foods: s.foods.toReversed(), meals: s.meals.toReversed() };
+    expect(backupJson(records(shuffled), AT)).toBe(backupJson(records(s), AT));
+    const doc = JSON.parse(backupJson(records(s), AT));
+    expect(doc.foods.map((f: { id: string }) => f.id)).toEqual(['f:bread', 'f:egg', 'f:water']);
+    expect(doc.meals[0].ingredients).toEqual(s.meals[0]!.ingredients);
   });
 
-  it('accepts another order and stores it canonically', () => {
-    const doc = JSON.parse(documentJson(data));
-    doc.products.reverse();
-    const parsed = parseDocument(JSON.stringify(doc));
-    expect(parsed.ok && parsed.data.products.map((p) => p.id)).toEqual([
-      egg.id,
-      oatFlakes.id,
-      water.id,
-    ]);
+  it('orders meals by consumed_at, then id, by code unit', () => {
+    const at = (id: string, t: number) => meal(id, t, []);
+    const s = { ...snapshot(), meals: [at('m:b', 2), at('m:Z', 2), at('m:a', 1), at('m:c', 10)] };
+    const ids = JSON.parse(backupJson(records(s), AT)).meals.map((m: { id: string }) => m.id);
+    expect(ids).toEqual(['m:a', 'm:Z', 'm:b', 'm:c']);
   });
 
-  it('refuses the whole file on any problem, listing all of them', () => {
-    const doc = JSON.parse(documentJson(data));
-    doc.extra = 1;
-    doc.products[0].perG.kcal = -1;
-    expect(parseDocument(JSON.stringify(doc))).toEqual({
+  it('writes damaged data as it is', () => {
+    const stores = {
+      foods: [{ name: 'no id' }, egg, 7],
+      meals: [{ id: 'm:x' }, meal('m:1', 1, [])],
+      goals: [],
+      preferences: [],
+    };
+    const doc = JSON.parse(backupJson({ version: 'kcal 0.3.0', stores }, AT));
+    expect(doc.foods).toEqual([egg, { name: 'no id' }, 7]);
+    expect(doc.meals).toEqual([meal('m:1', 1, []), { id: 'm:x' }]);
+    expect(doc).not.toHaveProperty('goals');
+  });
+
+  it('writes an older database as its stores, with its version', () => {
+    const stores = { products: [{ id: 'p' }], settings: [{}] };
+    expect(JSON.parse(backupJson({ version: 'kcal 0.2.0', stores }, AT))).toEqual({
+      exported_at: AT,
+      stores,
+      version: 'kcal 0.2.0',
+    });
+  });
+});
+
+describe('readBackup', () => {
+  const file = (patch: Record<string, unknown> = {}) =>
+    JSON.stringify({ ...JSON.parse(backupJson(records(snapshot()), AT)), ...patch });
+
+  it('gives the records of a file', () => {
+    const { meals, goals, preferences } = snapshot();
+    expect(value(readBackup(file()))).toEqual({
+      foods: [bread, egg, water],
+      meals,
+      goals,
+      preferences,
+    });
+  });
+
+  it('refuses what is not a kcal file', () => {
+    expect(readBackup('{')).toMatchObject({ ok: false, reason: 'invalid' });
+    expect(readBackup('[]')).toEqual({
       ok: false,
+      reason: 'invalid',
+      problems: ['the file must have a JSON object'],
+    });
+    expect(readBackup('{}')).toEqual({
+      ok: false,
+      reason: 'invalid',
+      problems: ['no version: this is not a kcal file'],
+    });
+    expect(readBackup(file({ version: 'clog 0.3.0' }))).toEqual({
+      ok: false,
+      reason: 'invalid',
+      problems: ['version "clog 0.3.0": this is not a kcal file'],
+    });
+  });
+
+  it('gives newer for a newer file, also a compatible one', () => {
+    expect(readBackup(file({ version: 'kcal 0.4.0' }))).toEqual({ ok: false, reason: 'newer' });
+    expect(readBackup(file({ version: 'kcal 0.3.1' }))).toEqual({ ok: false, reason: 'newer' });
+  });
+
+  it('refuses an older file that is not compatible: its data moves by hand', () => {
+    expect(readBackup('{"version":"kcal 0.2.0","exportedAt":"2026-11-17T07:30:41.512Z"}')).toEqual({
+      ok: false,
+      reason: 'invalid',
+      problems: [
+        'version "kcal 0.2.0" is older, and this app (kcal 0.3.0) does not read it: its data moves by hand',
+      ],
+    });
+  });
+
+  it('needs only the six fields, each present, and exported_at as a time', () => {
+    const doc = JSON.parse(file());
+    delete doc.meals;
+    doc.extra = 1;
+    doc.exported_at = '2026-11-17T07:30:41.512Z';
+    expect(readBackup(JSON.stringify(doc))).toEqual({
+      ok: false,
+      reason: 'invalid',
       problems: [
         'unknown field "extra"',
-        'product #1 "egg", perG: kcal must be a non-negative number',
+        'missing meals',
+        'exported_at must be a time (an integer of milliseconds)',
       ],
-      newer: false,
     });
   });
 
-  it('checks exportedAt, and only the version of a file of another version', () => {
-    expect(
-      validateDocument({ ...JSON.parse(documentJson(data)), exportedAt: 'yesterday' }),
-    ).toEqual(['exportedAt must be a UTC timestamp like 2026-11-17T07:30:41.512Z']);
-    expect(validateDocument({ version: 'kcal 0.3.0', meals: 'whatever' })).toEqual([
-      'version "kcal 0.3.0" is newer than this app (kcal 0.2.0): update the app',
-    ]);
+  it('does not check the records: the store does', () => {
+    expect(value(readBackup(file({ foods: [{ id: '' }] }))).foods).toEqual([{ id: '' }]);
   });
+});
 
-  it('refuses text that is not JSON or not an object', () => {
-    const result = parseDocument('{ nope');
-    expect(!result.ok && result.problems[0]).toMatch(/^not valid JSON/);
-    expect(parseDocument('[]')).toEqual({
-      ok: false,
-      problems: ['the file must contain a JSON object'],
-      newer: false,
-    });
+describe('round trip', () => {
+  it('export, write, read, import, export: the same file but exported_at', async () => {
+    const factory = new IDBFactory();
+    const a = createStore({ factory, name: 'a' });
+    value(await a.importAll(snapshot()));
+    const first = backupJson(value(await a.exportAll()), AT);
+
+    const b = createStore({ factory, name: 'b' });
+    const imported = await b.importAll(value(readBackup(first)));
+    expect(imported).toEqual({ ok: true, value: undefined });
+    const second = backupJson(value(await b.exportAll()), AT + 1);
+    expect(second.replace(String(AT + 1), String(AT))).toBe(first);
   });
 });

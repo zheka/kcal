@@ -1,4 +1,4 @@
-import { mealsOn, type Nutrients } from './nutrition';
+import { mealsOn, type Totals } from './nutrition';
 import { atLocalMinute, localDate, localMinute, localMinuteOf } from './time';
 import type { Meal } from './types';
 
@@ -10,7 +10,7 @@ export function defaultMealMinute(meals: readonly Meal[], date: string, now: Dat
   if (date === localDate(now)) return localMinute(now);
   const last = mealsOn(meals, date).at(-1);
   if (!last) return `${date}T12:00`;
-  const [h, m] = localMinuteOf(last.consumedAt).slice(11).split(':').map(Number) as [
+  const [h, m] = localMinuteOf(last.consumed_at).slice(11).split(':').map(Number) as [
     number,
     number,
   ];
@@ -24,18 +24,18 @@ export function defaultMealMinute(meals: readonly Meal[], date: string, now: Dat
  * milliseconds; a new one takes them from now, so meals of the same minute keep the order they
  * were logged in. A new meal at the current minute gets the exact moment.
  */
-export function consumedAtFor(local: string, existing: Meal | undefined, now: Date): string {
-  return atLocalMinute(local, existing ? new Date(existing.consumedAt) : now);
+export function consumedAtFor(local: string, existing: Meal | undefined, now: Date): number {
+  return atLocalMinute(local, existing ? new Date(existing.consumed_at) : now);
 }
 
 /**
  * Shares of protein, fat and carbs in the energy they give (4, 9, 4 kcal per gram), in
  * percent; null when there are none.
  */
-export function macroSplit(n: Nutrients): { protein: number; fat: number; carbs: number } | null {
-  const protein = 4 * n.protein;
-  const fat = 9 * n.fat;
-  const carbs = 4 * n.carbs;
+export function macroSplit(n: Totals): { protein: number; fat: number; carbs: number } | null {
+  const protein = 4 * n.protein_g;
+  const fat = 9 * n.fat_g;
+  const carbs = 4 * n.carbs_g;
   const total = protein + fat + carbs;
   if (total <= 0) return null;
   return {

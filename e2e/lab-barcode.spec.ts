@@ -3,7 +3,7 @@ import { expect, test } from './fixtures';
 
 /**
  * Scanning in the lab's meal composer: a barcode is looked up on Open Food Facts, its data is
- * attached and sent to the model as it is; my foods play no part in it.
+ * attached and sent to the model as it is. The lab does not read the app's foods.
  */
 
 const CODE = '4006040002093';
@@ -67,16 +67,6 @@ async function newMeal(page: Page, known: boolean) {
   });
 
   await page.goto('lab/');
-  // my skyr has the same barcode
-  await page.evaluate((code) => {
-    const doc = JSON.parse(localStorage.getItem('kcal')!) as { products: { id: string }[] };
-    Object.assign(
-      doc.products.find((p) => p.id === 'skyr')!,
-      { barcode: code },
-    );
-    localStorage.setItem('kcal', JSON.stringify(doc));
-  }, CODE);
-  await page.reload();
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('textbox', { name: 'Key', exact: true }).fill('test-key');
   await page.getByRole('button', { name: 'Save key', exact: true }).click();
@@ -106,7 +96,7 @@ test('a scanned barcode is Open Food Facts’ data, attached and sent as it is',
 
   await page.getByRole('button', { name: 'Update' }).click();
   await expect(page.getByText('Couldn’t update')).toBeVisible();
-  // Open Food Facts' data only, though my skyr has the same barcode
+  // Open Food Facts' data only
   expect(JSON.parse(sent[0]![1]!.text!)).toEqual({
     code: CODE,
     language: 'de',
@@ -115,7 +105,7 @@ test('a scanned barcode is Open Food Facts’ data, attached and sent as it is',
     categories: [],
     serving: 150,
     liquid: false,
-    per100: { kcal: 63, protein: 11, fat: 0.2, carbs: 4 },
+    per100: { kcal: 63, protein_g: 11, fat_g: 0.2, carbs_g: 4 },
   });
 });
 

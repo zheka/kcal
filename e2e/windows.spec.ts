@@ -12,7 +12,16 @@ async function logWater(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
 }
 
-test('two windows: a meal saved in each keeps both, and each shows the other’s', async ({
+/**
+ * The user goes back to `page`: it becomes visible, so its screen reads again (docs/ui-0.3.md).
+ * Headless tabs are all visible and get no `visibilitychange` of their own.
+ */
+async function show(page: Page): Promise<void> {
+  await page.bringToFront();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+}
+
+test('two windows: a meal saved in each keeps both, and each shows the other’s when visible', async ({
   context,
 }) => {
   const a = await context.newPage();
@@ -23,11 +32,13 @@ test('two windows: a meal saved in each keeps both, and each shows the other’s
 
   await logWater(a);
   await expect(a.locator('.meal-row')).toHaveCount(1);
-  // B shows A's meal without a reload
+  // B shows A's meal when it becomes visible, without a reload
+  await show(b);
   await expect(b.locator('.meal-row')).toHaveCount(1);
 
   await logWater(b);
   await expect(b.locator('.meal-row')).toHaveCount(2);
+  await show(a);
   await expect(a.locator('.meal-row')).toHaveCount(2);
 
   for (const page of [a, b]) {

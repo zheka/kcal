@@ -13,10 +13,12 @@
   --quick: #1f7a4d;
   --recipe: #f2a43a;
   --danger: #ff6b5b;
+  --warn: #f2a43a;
   --kcal: #4cc38a;
   --protein: #6aa1ff;
   --fat: #f2bf4a;
   --carbs: #b98cf0;
+  --fiber: #d0915c;
   --water: #5cc0f2;
   --tap: 48px;
   --radius: 10px;
@@ -200,6 +202,16 @@ select.input {
   gap: 4px;
 }
 
+/* A unit without a name: the grey piece placeholder. */
+.unnamed,
+select.unnamed {
+  color: var(--muted);
+}
+
+select.input option:not(.unnamed) {
+  color: var(--fg);
+}
+
 .label {
   color: var(--muted);
   font-size: 0.875rem;
@@ -230,12 +242,11 @@ select.input {
 }
 
 legend select.input,
-.basis-line select.input,
 select.input.base {
   width: auto;
 }
 
-/* What the values are per: 100 g, 1 bar… */
+/* What the values are per: 100 g, 30 g… */
 .basis-line {
   display: flex;
   align-items: center;
@@ -272,8 +283,25 @@ select.input.base {
   font-weight: 600;
 }
 
-.nutrient-grid,
-.yield {
+.goal-grid {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  align-items: start;
+  gap: 8px 12px;
+}
+
+.goal-name {
+  align-self: center;
+}
+
+.goal-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.nutrient-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
@@ -281,6 +309,12 @@ select.input.base {
 
 .error {
   color: var(--danger);
+  font-size: 0.875rem;
+}
+
+/* A name to check: it does not stop the save. */
+.warning {
+  color: var(--warn);
   font-size: 0.875rem;
 }
 
@@ -314,22 +348,19 @@ select.input.base {
   align-items: center;
 }
 
-/* 1 [piece] = [60] g × */
-.unit-fields.product {
+/* 1 [slice] = [30] g × */
+.unit-row > .unit-fields {
   grid-template-columns: auto 1fr auto 6em auto auto;
 }
 
-/* makes [6] [servings] × */
-.unit-fields.recipe {
-  grid-template-columns: auto 6em 1fr auto;
-}
-
-.unit-fields.product.new {
+.unit-fields.new {
   grid-template-columns: auto 1fr auto 6em auto;
 }
 
-.unit-fields.recipe.new {
-  grid-template-columns: auto 6em 1fr;
+/* (deleted) jar · 400 g */
+.unit-deleted {
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 
 .unit-one {
@@ -401,7 +432,7 @@ select.input.base {
   min-width: 0;
 }
 
-/* A food the meal or recipe created, saved with it: tapping opens it. */
+/* A food that the meal made, saved with it: tapping opens it. */
 .new-badge {
   position: relative;
   flex: none;
@@ -479,8 +510,8 @@ select.input.base {
   cursor: pointer;
 }
 
-.chip.recipe {
-  border-color: var(--recipe);
+.chip.deleted {
+  color: var(--muted);
 }
 
 .chip.create {
@@ -556,6 +587,10 @@ select.input.base {
 .food-per100 {
   color: var(--muted);
   font-size: 0.875rem;
+}
+
+.food-row.deleted .food-name {
+  color: var(--muted);
 }
 
 .tag {
@@ -649,14 +684,7 @@ select.input.base {
   gap: 4px;
 }
 
-/* Problem screen */
-
-.problem-screen {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding-top: max(24px, env(safe-area-inset-top));
-}
+/* A list of problems, e.g. of a refused import */
 
 .problems {
   margin: 0;
@@ -743,31 +771,7 @@ select.input.base {
   flex: 1;
 }
 
-/* Rows like the Library's: when, then the targets. */
-.goal-history {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.goal-history li {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 4px;
-  border-bottom: 1px solid var(--line);
-}
-
-.goal-history-from {
-  font-weight: 600;
-}
-
-.goal-history-targets {
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-/* Day chart: taken (faded), this meal (bright), remaining (empty) up to the goal line */
+/* Day chart: taken (faded), this meal (bright); a line at the minimum and one at the maximum */
 
 .chart {
   display: flex;
@@ -795,19 +799,23 @@ select.input.base {
   --color: var(--kcal);
 }
 
-.nutrient-protein {
+.nutrient-protein_g {
   --color: var(--protein);
 }
 
-.nutrient-fat {
+.nutrient-fat_g {
   --color: var(--fat);
 }
 
-.nutrient-carbs {
+.nutrient-carbs_g {
   --color: var(--carbs);
 }
 
-.nutrient-water {
+.nutrient-fiber_g {
+  --color: var(--fiber);
+}
+
+.nutrient-water_ml {
   --color: var(--water);
 }
 
@@ -873,15 +881,10 @@ select.input.base {
   white-space: nowrap;
 }
 
-/* Over the goal: the total turns red */
-.bar-column.over .bar-numbers,
-.bar-column.over .bar-meal-value {
-  color: var(--danger);
-}
-
 .bar-goal-text {
   color: var(--muted);
   font-size: 0.75rem;
+  text-align: center;
 }
 
 .chart-line {
@@ -986,8 +989,19 @@ select.input.base {
   font-size: 0.875rem;
 }
 
+a.barcode-digits {
+  text-decoration: none;
+}
+
+.barcodes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* Its × lines up with the other ×s, at the edge. */
 .barcode > .icon-button {
+  margin-left: auto;
   margin-right: -12px;
 }
 
@@ -1039,6 +1053,53 @@ select.input.base {
   top: max(8px, env(safe-area-inset-top));
   right: 4px;
   color: #ffffff;
+}
+
+/* A full screen over the app: for events that must not occur (a conflict, a failure) */
+.notice-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.notice-screen-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: max(24px, env(safe-area-inset-top));
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+}
+
+.notice-screen-body p {
+  margin: 0;
+}
+
+/* A popup above the screen: for a choice in normal use (the scan popups) */
+.popup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgb(0 0 0 / 0.6);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.popup {
+  width: min(100%, 400px);
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  display: grid;
+  gap: 16px;
+}
+
+.popup-title {
+  margin: 0;
+  font-size: 1.125rem;
 }
 
 /* A key in the settings: the field or what's saved takes the row, its button beside it. */

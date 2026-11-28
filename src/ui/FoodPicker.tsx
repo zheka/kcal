@@ -5,14 +5,14 @@ import { cleanText } from '../core/text';
 import { ScanButton } from './ScanButton';
 
 interface Props {
-  /** Foods that can be picked, in chip order. */
+  /** Foods that can be picked, in chip order (deleted ones last). */
   foods: FoodEntry[];
   onPick: (food: FoodEntry) => void;
-  /** Starts creating a product with the typed name. */
+  /** Starts a new food with the typed name. */
   onCreate: (name: string) => void;
-  /** Whether a food (any, also one not offered here) already has this name. */
+  /** Whether a food already has this name: then there is no ＋ create chip. */
   nameTaken: (name: string) => boolean;
-  /** A barcode was scanned: find its food, or start a new one. */
+  /** A barcode was scanned. */
   onScan: (code: string) => void;
 }
 
@@ -64,14 +64,14 @@ export function FoodPicker({ foods, onPick, onCreate, nameTaken, onScan }: Props
         {chips.map((food) => (
           <button
             type="button"
-            class={`chip ${food.kind}`}
+            class={food.deleted ? 'chip deleted' : 'chip'}
             key={food.id}
             onClick={() => {
               onPick(food);
               setText('');
             }}
           >
-            {food.name}
+            {food.label}
           </button>
         ))}
         {canCreate && (

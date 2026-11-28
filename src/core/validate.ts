@@ -1,82 +1,27 @@
-import { BASES, LABEL_MAX_CHARS, NUTRIENTS, type Base } from '../config';
-import { isStoredPrecision } from './decimal';
-import { buildFoodTable, FoodTableError } from './nutrition';
-import { charCount, isClean, nameKey } from './text';
-import { isValidUtc } from './time';
-import type { Product, Recipe } from './types';
-import { isReservedProductUnitName } from './units';
+import { NUTRIENT_FIELDS, type Entities, type Food } from './types';
 
 /**
- * Checks the stored data (the four lists of a document) as strictly as an import: fields,
- * values, unique ids and names, and that every reference resolves (see
- * docs/backup-format.md). Returns every problem found, each saying where it is; an empty list
- * means the data can be used as it is. Nothing is fixed.
+ * The checks of the stored data (docs/storage.md): the shape of each record, that a food keeps
+ * its units, and that each ingredient's food and unit resolve. Pure functions: each gives the
+ * list of problems it finds, each saying where; an empty list means valid. Nothing is fixed.
  */
-export function validateAppData(data: object): string[] {
-  const doc = data as Readonly<Record<string, unknown>>;
-  const problems: string[] = [];
-  const check = new Checker(problems);
-
-  const goals = check.list(doc.goals, 'goals');
-  const meals = check.list(doc.meals, 'meals');
-  const products = check.list(doc.products, 'products');
-  const recipes = check.list(doc.recipes, 'recipes');
-  const settings = check.settings(doc.settings);
-
-  goals.forEach((g, i) => check.goalSet(g, i, goals[i - 1]));
-  products.forEach((p, i) => check.product(p, i));
-  recipes.forEach((r, i) => check.recipe(r, i));
-  meals.forEach((m, i) => check.meal(m, i));
-  settings.quickButtons.forEach((b, i) => check.quickButton(b, i));
-
-  // References are checked only on well-formed data, so every message has one cause.
-  if (problems.length === 0) check.references();
-  return problems;
-}
 
 type Rec = Record<string, unknown>;
 
 const isRecord = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
-const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-interface FoodInfo {
-  kind: 'product' | 'recipe';
-  name: string;
-  /** Unit ids an ingredient may use: the product's bases and the food's own units. */
-  unitIds: Set<string>;
-}
+/** Not given: absent, or `undefined`. */
+const given = (rec: Rec, key: string) => rec[key] !== undefined;
 
 class Checker {
-  private readonly ids = new Map<string, string>();
-  private readonly names = new Map<string, string>();
-  private readonly barcodes = new Map<string, string>();
-  private readonly foods = new Map<string, FoodInfo>();
-  /** Every ingredient seen, checked against the foods once all of them are known. */
-  private readonly ingredients: { where: string; food: string; unit: string }[] = [];
-  private readonly products: Rec[] = [];
-  private readonly recipes: Rec[] = [];
+  readonly problems: string[] = [];
 
-  constructor(private readonly problems: string[]) {}
-
-  private problem(where: string, what: string): void {
+  problem(where: string, what: string): void {
     this.problems.push(`${where}: ${what}`);
   }
 
-  /** An optional list: omitted means empty. */
-  list(value: unknown, name: string): unknown[] {
-    if (value === undefined || Array.isArray(value)) return value ?? [];
-    this.problems.push(`${name}: must be a list`);
-    return [];
-  }
-
-  settings(value: unknown): { quickButtons: unknown[] } {
-    if (value === undefined) return { quickButtons: [] };
-    const settings = this.record(value, 'settings', [], ['quickButtons']);
-    return { quickButtons: this.list(settings?.quickButtons, 'settings, quickButtons') };
-  }
-
-  /** An object with exactly these required and optional fields. */
-  private record(
+  /** An object with only these fields (the required ones present), or null. */
+  record(
     value: unknown,
     where: string,
     required: readonly string[],
@@ -87,271 +32,246 @@ class Checker {
       return null;
     }
     for (const key of Object.keys(value)) {
-      if (!required.includes(key) && !optional.includes(key)) {
+      if (given(value, key) && !required.includes(key) && !optional.includes(key)) {
         this.problem(where, `unknown field "${key}"`);
       }
     }
     for (const key of required) {
-      if (!(key in value)) this.problem(where, `missing ${key}`);
+      if (!given(value, key)) this.problem(where, `missing ${key}`);
     }
     return value;
   }
 
-  /** A number with at most 3 decimals, positive or non-negative. */
-  private number(value: unknown, where: string, field: string, positive: boolean): void {
-    if (!isNumber(value) || value < 0 || (positive && value === 0)) {
-      this.problem(where, `${field} must be a ${positive ? 'positive' : 'non-negative'} number`);
-    } else if (!isStoredPrecision(value)) {
-      this.problem(where, `${field} has more than 3 decimals`);
+  /** A list, or null. */
+  list(value: unknown, where: string): unknown[] | null {
+    if (value === undefined) return null; // reported as missing by `record`
+    if (Array.isArray(value)) return value;
+    this.problem(where, 'must be a list');
+    return null;
+  }
+
+  /** A non-empty string, where given. */
+  nonEmpty(rec: Rec, key: string, where: string): void {
+    const value = rec[key];
+    if (value !== undefined && (typeof value !== 'string' || value === '')) {
+      this.problem(where, `${key} must be a non-empty string`);
     }
   }
 
-  private id(value: unknown, where: string): value is string {
-    if (typeof value !== 'string' || value === '') {
-      this.problem(where, 'id must be a non-empty text');
-      return false;
-    }
-    const seen = this.ids.get(value);
-    if (seen) {
-      this.problem(where, `id ${value} is also used by ${seen}`);
-      return false;
-    }
-    this.ids.set(value, where);
-    return true;
+  /** A string, where given. */
+  string(rec: Rec, key: string, where: string): void {
+    const value = rec[key];
+    if (value !== undefined && typeof value !== 'string')
+      this.problem(where, `${key} must be a string`);
   }
 
-  private name(value: unknown, where: string, field = 'name'): value is string {
-    if (typeof value !== 'string' || value.trim() === '') {
-      this.problem(where, `${field} must be a non-empty text`);
-      return false;
+  /** A finite number more than 0, where given. */
+  amount(rec: Rec, key: string, where: string): void {
+    const value = rec[key];
+    if (
+      value !== undefined &&
+      !(typeof value === 'number' && Number.isFinite(value) && value > 0)
+    ) {
+      this.problem(where, `${key} must be a number more than 0`);
     }
-    if (!isClean(value)) {
-      this.problem(where, `${field} has extra spaces or is not in Unicode NFC form`);
-    }
-    return true;
   }
 
-  private nutrients(value: unknown, where: string, positive: boolean, nonEmpty = false): void {
-    if (!isRecord(value)) {
-      this.problem(where, 'must be an object');
-      return;
+  /** A time: a safe integer, where given. */
+  time(rec: Rec, key: string, where: string): void {
+    const value = rec[key];
+    if (value !== undefined && !Number.isSafeInteger(value)) {
+      this.problem(where, `${key} must be a time (an integer of milliseconds)`);
     }
-    if (nonEmpty && Object.keys(value).length === 0) {
-      this.problem(where, 'must have at least one nutrient');
-    }
-    for (const [key, v] of Object.entries(value)) {
-      if (!(NUTRIENTS as readonly string[]).includes(key)) {
-        this.problem(where, `unknown nutrient "${key}"`);
-      } else {
-        this.number(v, where, key, positive);
+  }
+
+  /** Nutrients: only nutrient fields, each a finite number, 0 or more. */
+  nutrients(value: unknown, where: string): Rec | null {
+    const rec = this.record(value, where, [], NUTRIENT_FIELDS);
+    if (!rec) return null;
+    for (const key of NUTRIENT_FIELDS) {
+      const v = rec[key];
+      if (v !== undefined && !(typeof v === 'number' && Number.isFinite(v) && v >= 0)) {
+        this.problem(where, `${key} must be a number, 0 or more`);
       }
     }
+    return rec;
   }
 
-  private describe(kind: string, value: unknown, index: number): string {
-    const name = isRecord(value) && typeof value.name === 'string' ? ` "${value.name}"` : '';
-    return `${kind} #${index + 1}${name}`;
+  ingredient(value: unknown, where: string): void {
+    const rec = this.record(value, where, ['food_id', 'amount'], ['unit_id']);
+    if (!rec) return;
+    this.nonEmpty(rec, 'food_id', where);
+    this.nonEmpty(rec, 'unit_id', where);
+    this.amount(rec, 'amount', where);
   }
 
-  /**
-   * The fields products and recipes share: id, name, units (each with id and name). `unitIds`
-   * starts with the units every such food has (a product's bases).
-   */
-  private food(
-    value: Rec,
-    kind: 'product' | 'recipe',
-    where: string,
-    unitFields: { required: string[]; optional?: string[] },
-    checkUnit: (unit: Rec, at: string) => void,
-    unitIds = new Set<string>(),
-  ): void {
-    const hasId = this.id(value.id, where);
-    const named = this.name(value.name, where);
-    if (named) {
-      const key = nameKey(value.name as string);
-      const seen = this.names.get(key);
-      if (seen) {
-        this.problem(where, `name is also used by ${seen}`);
-      } else {
-        this.names.set(key, where);
+  food(value: unknown, where: string): void {
+    const rec = this.record(
+      value,
+      where,
+      ['id', 'name', 'barcodes', 'label', 'units'],
+      ['deleted_at'],
+    );
+    if (!rec) return;
+    this.nonEmpty(rec, 'id', where);
+    this.string(rec, 'name', where);
+    this.time(rec, 'deleted_at', where);
+
+    this.list(rec.barcodes, `${where}.barcodes`)?.forEach((b, i) => {
+      if (typeof b !== 'string' || b === '')
+        this.problem(`${where}.barcodes[${i}]`, 'must be a non-empty string');
+    });
+
+    const label = this.record(rec.label, `${where}.label`, ['is_base_in_ml', 'per_100']);
+    if (label) {
+      if (given(label, 'is_base_in_ml') && typeof label.is_base_in_ml !== 'boolean') {
+        this.problem(`${where}.label`, 'is_base_in_ml must be true or false');
       }
-    }
-    // A product's units may be omitted (none); a recipe needs at least one.
-    const units = kind === 'product' && value.units === undefined ? [] : value.units;
-    if (!Array.isArray(units)) {
-      this.problem(where, 'units must be a list');
-    } else {
-      if (kind === 'recipe' && units.length === 0) {
-        this.problem(where, 'needs at least one unit: recipes are eaten only in their own units');
-      }
-      const unitNames = new Set<string>();
-      units.forEach((u, i) => {
-        const at = `${where}, unit #${i + 1}`;
-        const unit = this.record(u, at, unitFields.required, unitFields.optional);
-        if (!unit) return;
-        if (this.id(unit.id, at)) unitIds.add(unit.id as string);
-        if (this.name(unit.name, at)) {
-          const key = nameKey(unit.name as string);
-          if (unitNames.has(key)) this.problem(at, `unit "${unit.name}" is defined twice`);
-          unitNames.add(key);
+      if (given(label, 'per_100')) {
+        const per100 = this.nutrients(label.per_100, `${where}.label.per_100`);
+        if (per100 && !NUTRIENT_FIELDS.some((k) => given(per100, k))) {
+          this.problem(`${where}.label.per_100`, 'must have 1 value or more');
         }
-        checkUnit(unit, at);
-      });
+      }
     }
-    if (hasId && named)
-      this.foods.set(value.id as string, { kind, name: value.name as string, unitIds });
-  }
 
-  private ingredientList(value: unknown, where: string): void {
-    if (!Array.isArray(value) || value.length === 0) {
-      this.problem(where, 'ingredients must be a non-empty list');
-      return;
-    }
-    value.forEach((v, i) => {
-      const at = `${where}, ingredient #${i + 1}`;
-      const ingredient = this.record(v, at, ['amount', 'food', 'unit']);
-      if (!ingredient) return;
-      this.number(ingredient.amount, at, 'amount', true);
-      if (typeof ingredient.food !== 'string') this.problem(at, 'food must be a text (an id)');
-      if (typeof ingredient.unit !== 'string') this.problem(at, 'unit must be a text');
-      if (typeof ingredient.food === 'string' && typeof ingredient.unit === 'string') {
-        this.ingredients.push({ where: at, food: ingredient.food, unit: ingredient.unit });
+    const seen = new Set<string>();
+    this.list(rec.units, `${where}.units`)?.forEach((u, i) => {
+      const at = `${where}.units[${i}]`;
+      const unit = this.record(u, at, ['id', 'name', 'amount_in_base'], ['deleted_at']);
+      if (!unit) return;
+      this.nonEmpty(unit, 'id', at);
+      this.string(unit, 'name', at);
+      this.amount(unit, 'amount_in_base', at);
+      this.time(unit, 'deleted_at', at);
+      if (typeof unit.id === 'string' && unit.id !== '') {
+        if (seen.has(unit.id)) this.problem(at, `unit id ${unit.id} is used twice in this food`);
+        seen.add(unit.id);
       }
     });
   }
 
-  product(value: unknown, index: number): void {
-    const where = this.describe('product', value, index);
-    const product = this.record(
-      value,
-      where,
-      ['id', 'name'],
-      ['barcode', 'perG', 'perMl', 'units'],
+  meal(value: unknown, where: string): void {
+    const rec = this.record(value, where, ['id', 'consumed_at', 'ingredients'], ['deleted_at']);
+    if (!rec) return;
+    this.nonEmpty(rec, 'id', where);
+    this.time(rec, 'consumed_at', where);
+    this.time(rec, 'deleted_at', where);
+    this.list(rec.ingredients, `${where}.ingredients`)?.forEach((ing, i) =>
+      this.ingredient(ing, `${where}.ingredients[${i}]`),
     );
-    if (!product) return;
-    this.products.push(product);
-    const field: Record<Base, string> = { g: 'perG', ml: 'perMl' };
-    const bases = BASES.filter((b) => field[b] in product);
-    if (bases.length === 0) {
-      this.problem(where, 'needs perG, perMl or both: the values per g or per ml');
-    }
-    for (const b of bases) this.nutrients(product[field[b]], `${where}, ${field[b]}`, false, true);
-    this.food(
-      product,
-      'product',
-      where,
-      { required: ['id', 'name'], optional: ['g', 'ml'] },
-      (unit, at) => {
-        if (typeof unit.name === 'string' && isReservedProductUnitName(unit.name)) {
-          this.problem(at, `"${unit.name}" is reserved: g and ml are a product's bases`);
-        }
-        const unitBases = BASES.filter((b) => b in unit);
-        if (unitBases.length !== 1) {
-          this.problem(at, 'needs exactly one of g and ml: how many g or ml one of it is');
-          return;
-        }
-        const base = unitBases[0]!;
-        this.number(unit[base], at, base, true);
-        if (!bases.includes(base)) {
-          this.problem(at, `is in ${base}, but the product has no ${field[base]}`);
-        }
-      },
-      new Set(bases),
-    );
-    if ('barcode' in product) this.barcode(product.barcode, where);
   }
 
-  /** A barcode: 8 to 14 digits (EAN-8, UPC, EAN-13, GTIN-14), unique among products. */
-  private barcode(value: unknown, where: string): void {
-    if (typeof value !== 'string' || !/^\d{8,14}$/.test(value)) {
-      this.problem(where, 'barcode must be 8 to 14 digits');
-      return;
-    }
-    const seen = this.barcodes.get(value);
-    if (seen) this.problem(where, `barcode ${value} is also used by ${seen}`);
-    else this.barcodes.set(value, where);
-  }
-
-  recipe(value: unknown, index: number): void {
-    const where = this.describe('recipe', value, index);
-    const recipe = this.record(value, where, ['id', 'ingredients', 'name', 'units']);
-    if (!recipe) return;
-    this.recipes.push(recipe);
-    this.food(recipe, 'recipe', where, { required: ['id', 'makes', 'name'] }, (unit, at) =>
-      this.number(unit.makes, at, 'makes', true),
-    );
-    this.ingredientList(recipe.ingredients, where);
-  }
-
-  meal(value: unknown, index: number): void {
-    const where = `meal #${index + 1}`;
-    const meal = this.record(value, where, ['consumedAt', 'id', 'ingredients']);
-    if (!meal) return;
-    this.id(meal.id, where);
-    const valid = typeof meal.consumedAt === 'string' && isValidUtc(meal.consumedAt);
-    if (!valid)
-      this.problem(where, 'consumedAt must be a UTC timestamp like 2026-11-17T07:30:41.512Z');
-    this.ingredientList(meal.ingredients, valid ? `${where} (${String(meal.consumedAt)})` : where);
-  }
-
-  /** A quick button: a label, and optionally a food with an amount and unit. */
-  quickButton(value: unknown, index: number): void {
-    const where = `quick button #${index + 1}`;
-    const button = this.record(value, where, ['label'], ['amount', 'food', 'unit']);
-    if (!button) return;
-    if (this.name(button.label, where, 'label') && charCount(button.label) > LABEL_MAX_CHARS) {
-      this.problem(where, `label must be at most ${LABEL_MAX_CHARS} characters`);
-    }
-    const given = ['amount', 'food', 'unit'].filter((f) => f in button);
-    if (given.length === 0) return;
-    if (given.length < 3) {
-      this.problem(where, 'needs food, amount and unit together, or none of them');
-      return;
-    }
-    this.number(button.amount, where, 'amount', true);
-    if (typeof button.food !== 'string') this.problem(where, 'food must be a text (an id)');
-    if (typeof button.unit !== 'string') this.problem(where, 'unit must be a text');
-    if (typeof button.food === 'string' && typeof button.unit === 'string') {
-      this.ingredients.push({ where, food: button.food, unit: button.unit });
-    }
-  }
-
-  goalSet(value: unknown, index: number, previous: unknown): void {
-    const where = `goal set #${index + 1}`;
-    const set = this.record(value, where, ['setAt'], ['perDay']);
-    if (!set) return;
-    if (typeof set.setAt !== 'string' || !isValidUtc(set.setAt)) {
-      this.problem(where, 'setAt must be a UTC timestamp like 2026-11-17T07:30:41.512Z');
-    } else if (
-      isRecord(previous) &&
-      typeof previous.setAt === 'string' &&
-      previous.setAt >= set.setAt
-    ) {
-      this.problem(
-        where,
-        `setAt ${set.setAt} must be after the previous goal set's ${previous.setAt}`,
-      );
-    }
-    if ('perDay' in set) this.nutrients(set.perDay, `${where}, perDay`, true);
-  }
-
-  references(): void {
-    for (const { where, food, unit } of this.ingredients) {
-      const info = this.foods.get(food);
-      if (!info) {
-        this.problem(where, `refers to food ${food}, which does not exist`);
-      } else if (!info.unitIds.has(unit)) {
-        this.problem(where, `"${info.name}" has no unit "${unit}"`);
+  goals(value: unknown, where: string): void {
+    const rec = this.record(value, where, ['at_least', 'at_most']);
+    if (!rec) return;
+    const atLeast = given(rec, 'at_least')
+      ? this.nutrients(rec.at_least, `${where}.at_least`)
+      : null;
+    const atMost = given(rec, 'at_most') ? this.nutrients(rec.at_most, `${where}.at_most`) : null;
+    if (!atLeast || !atMost) return;
+    for (const key of NUTRIENT_FIELDS) {
+      const low = atLeast[key];
+      const high = atMost[key];
+      if (typeof low === 'number' && typeof high === 'number' && low > high) {
+        this.problem(where, `${key}: at_least (${low}) is more than at_most (${high})`);
       }
     }
-    if (this.problems.length > 0) return;
-    // Recipes that contain each other show up while deriving.
-    try {
-      const products = this.products.map((p) => ({ ...p, units: p.units ?? [] }));
-      buildFoodTable(products as unknown as Product[], this.recipes as unknown as Recipe[]);
-    } catch (err) {
-      if (!(err instanceof FoodTableError)) throw err;
-      this.problems.push(err.message);
-    }
   }
+
+  preferences(value: unknown, where: string): void {
+    const rec = this.record(value, where, ['quick_buttons']);
+    if (!rec) return;
+    this.list(rec.quick_buttons, `${where}.quick_buttons`)?.forEach((b, i) => {
+      const at = `${where}.quick_buttons[${i}]`;
+      const button = this.record(b, at, ['label'], ['ingredient']);
+      if (!button) return;
+      this.string(button, 'label', at);
+      if (given(button, 'ingredient')) this.ingredient(button.ingredient, `${at}.ingredient`);
+    });
+  }
+}
+
+/** Where a record of a list is: by its id, if it has one, else by its index. */
+function at(list: string, value: unknown, index: number): string {
+  const id = isRecord(value) ? value.id : undefined;
+  return typeof id === 'string' && id !== '' ? `${list}[${id}]` : `${list}[${index}]`;
+}
+
+function run(check: (c: Checker) => void): string[] {
+  const checker = new Checker();
+  check(checker);
+  return checker.problems;
+}
+
+export const checkFood = (value: unknown, where = 'food'): string[] =>
+  run((c) => c.food(value, where));
+export const checkMeal = (value: unknown, where = 'meal'): string[] =>
+  run((c) => c.meal(value, where));
+export const checkGoals = (value: unknown, where = 'goals'): string[] =>
+  run((c) => c.goals(value, where));
+export const checkPreferences = (value: unknown, where = 'preferences'): string[] =>
+  run((c) => c.preferences(value, where));
+
+/**
+ * The shape of each record in some entities, and that no food or meal id is there twice.
+ * Fields that are not given are not checked: `{}` is valid. Does not check references.
+ */
+export function checkEntities(value: unknown): string[] {
+  return run((c) => {
+    const rec = c.record(value, 'entities', [], ['foods', 'meals', 'goals', 'preferences']);
+    if (!rec) return;
+    for (const kind of ['foods', 'meals'] as const) {
+      const ids = new Set<string>();
+      c.list(rec[kind], kind)?.forEach((item, i) => {
+        const where = at(kind, item, i);
+        if (kind === 'foods') c.food(item, where);
+        else c.meal(item, where);
+        const id = isRecord(item) ? item.id : undefined;
+        if (typeof id === 'string' && id !== '') {
+          if (ids.has(id)) c.problem(where, 'is there twice');
+          ids.add(id);
+        }
+      });
+    }
+    if (given(rec, 'goals')) c.goals(rec.goals, 'goals');
+    if (given(rec, 'preferences')) c.preferences(rec.preferences, 'preferences');
+  });
+}
+
+/** That `next` keeps each unit of `stored`, with its id (a unit stays: storage.md). */
+export function checkUnitsKept(stored: Food, next: Food): string[] {
+  const kept = new Set(next.units.map((u) => u.id));
+  return stored.units
+    .filter((u) => !kept.has(u.id))
+    .map((u) => `foods[${next.id}]: unit ${u.id} is gone (a unit is deleted, never removed)`);
+}
+
+/**
+ * The parent of each ingredient (in a meal or a quick button), in entities of a valid shape.
+ * `missing`: the ids of the foods that `food` does not give, once each, in order (for `apply`,
+ * a conflict). `problems`: each ingredient whose food does not have its `unit_id`. A deleted
+ * food or unit resolves.
+ */
+export function checkParents(
+  entities: Entities,
+  food: (id: string) => Food | undefined,
+): { missing: string[]; problems: string[] } {
+  const missing: string[] = [];
+  const problems: string[] = [];
+  const check = (ing: { food_id: string; unit_id?: string }, where: string) => {
+    const parent = food(ing.food_id);
+    if (!parent) {
+      if (!missing.includes(ing.food_id)) missing.push(ing.food_id);
+    } else if (ing.unit_id !== undefined && !parent.units.some((u) => u.id === ing.unit_id)) {
+      problems.push(`${where}: food ${ing.food_id} has no unit ${ing.unit_id}`);
+    }
+  };
+  for (const meal of entities.meals ?? []) {
+    meal.ingredients.forEach((ing, i) => check(ing, `meals[${meal.id}].ingredients[${i}]`));
+  }
+  entities.preferences?.quick_buttons.forEach((b, i) => {
+    if (b.ingredient) check(b.ingredient, `preferences.quick_buttons[${i}].ingredient`);
+  });
+  return { missing, problems };
 }

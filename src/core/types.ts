@@ -1,94 +1,103 @@
-import type { Base, Nutrient } from '../config';
-
 /**
- * The stored data: the primary form of the data, as in a backup (see docs/backup-format.md).
- * Normalized (every fact once, nothing derived) and always valid. An omitted field is
- * undefined. In memory, lists and objects that a document may omit when empty are always
- * present (empty); they are omitted only when the data is written (see `toDocument`).
+ * The stored data of kcal 0.3: the records of docs/storage.md (The data), field for field.
+ * Times are integer Unix timestamps in milliseconds. A record has only these fields; an
+ * optional field that is `undefined` is not given.
  */
 
-/** Nutrient values: an omitted nutrient is not given (counted as 0 for now); 0 is a value. */
-export type NutrientValues = Partial<Record<Nutrient, number>>;
-
-/** A unit of a product, in exactly one of its bases: how many g or ml one of it is. */
-export type ProductUnit =
-  | { g: number; id: string; ml?: never; name: string }
-  | { g?: never; id: string; ml: number; name: string };
-
-export interface Product {
-  /** The barcode (EAN/UPC digits), when the product was scanned; unique among products. */
-  barcode?: string;
-  id: string;
-  name: string;
-  /** Nutrients in 1 g: present when the product can be weighed; never empty. */
-  perG?: NutrientValues;
-  /** Nutrients in 1 ml: present when the product can be measured in ml; never empty. */
-  perMl?: NutrientValues;
-  units: ProductUnit[];
+/** Nutrient values: omitted is "nothing here", 0 is a value. Each value is 0 or more. */
+export interface Nutrients {
+  kcal?: number;
+  protein_g?: number;
+  fat_g?: number;
+  carbs_g?: number;
+  fiber_g?: number;
+  water_ml?: number;
 }
 
-/** A unit of a recipe: how many of it the whole recipe makes. */
-export interface RecipeUnit {
-  id: string;
-  makes: number;
-  name: string;
+/** The fields of `Nutrients`, for the shape check. */
+export const NUTRIENT_FIELDS = [
+  'kcal',
+  'protein_g',
+  'fat_g',
+  'carbs_g',
+  'fiber_g',
+  'water_ml',
+] as const satisfies readonly (keyof Nutrients)[];
+
+// Fails to compile if NUTRIENT_FIELDS misses a field of Nutrients.
+type MissingNutrient = Exclude<keyof Nutrients, (typeof NUTRIENT_FIELDS)[number]>;
+const allNutrientsListed: [MissingNutrient] extends [never] ? true : never = true;
+void allNutrientsListed;
+
+export interface NutritionLabel {
+  /** The base of the food: ml if true, else g. */
+  is_base_in_ml: boolean;
+  /** Values for 100 of the base: 1 value or more. */
+  per_100: Nutrients;
 }
 
-export interface Recipe {
+export interface FoodUnit {
   id: string;
-  ingredients: Ingredient[];
+  /** "": no word ("1 cannoli"). */
   name: string;
-  /** At least one: a recipe is eaten only in its own units. */
-  units: RecipeUnit[];
+  /** The size of one of it in the food's base; more than 0. */
+  amount_in_base: number;
+  deleted_at?: number;
 }
 
-/** How much of which food, in which of its units. Shared by meals and recipes. */
+export interface Food {
+  id: string;
+  name: string;
+  barcodes: string[];
+  label: NutritionLabel;
+  /** Named units, in their order (the order is data). A unit stays: never removed. */
+  units: FoodUnit[];
+  deleted_at?: number;
+}
+
 export interface Ingredient {
+  food_id: string;
+  /** One of this food's units; omitted: the base unit. */
+  unit_id?: string;
+  /** In that unit; more than 0. */
   amount: number;
-  /** Id of a product or a recipe. */
-  food: string;
-  /** `g` or `ml` (a product with that base), or the id of one of the food's units. */
-  unit: string;
 }
 
-/** Anything consumed together, drinks included. */
 export interface Meal {
-  /** UTC timestamp to the millisecond. */
-  consumedAt: string;
   id: string;
+  consumed_at: number;
   ingredients: Ingredient[];
+  deleted_at?: number;
 }
 
-/** Daily targets, applying from the start of the local day containing `setAt`. */
-export interface GoalSet {
-  /** Omitted: no goals from that day on. */
-  perDay?: NutrientValues;
-  /** UTC timestamp to the millisecond. */
-  setAt: string;
+/** One record, for every day. Both `{}`: no goals. */
+export interface Goals {
+  at_least: Nutrients;
+  at_most: Nutrients;
 }
 
-/** A button on the day screen that opens a new meal: empty, or with a food in it. */
-export type QuickButton =
-  { label: string; amount?: never; food?: never; unit?: never } | ({ label: string } & Ingredient);
-
-export interface Settings {
-  quickButtons: QuickButton[];
+export interface QuickButton {
+  label: string;
+  /** Omitted: an empty meal. */
+  ingredient?: Ingredient;
 }
 
-export interface AppData {
-  goals: GoalSet[];
+/** One record. */
+export interface Preferences {
+  quick_buttons: QuickButton[];
+}
+
+/** The whole library: foods with their units, the goals and the preferences. */
+export interface Library {
+  foods: Food[];
+  goals: Goals;
+  preferences: Preferences;
+}
+
+/** The library and the meals of a range, in `consumed_at` order, then id. */
+export interface Snapshot extends Library {
   meals: Meal[];
-  products: Product[];
-  recipes: Recipe[];
-  settings: Settings;
 }
 
-/** The base a product unit is in, and how many g or ml one of it is. */
-export function unitSize(unit: ProductUnit): { base: Base; size: number } {
-  return unit.g !== undefined ? { base: 'g', size: unit.g } : { base: 'ml', size: unit.ml };
-}
-
-/** The values of a product per 1 of a base, if it has that base. */
-export function valuesPer(product: Product, base: Base): NutrientValues | undefined {
-  return base === 'g' ? product.perG : product.perMl;
-}
+/** Some entities: what a local change touches. */
+export type Entities = Partial<Snapshot>;

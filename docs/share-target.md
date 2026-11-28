@@ -44,19 +44,11 @@ and changes the manifest in a later version.
 
 ## The inbox
 
-A database of its own, `kcal-share`, with one store, `inbox`: a record per share.
-
-- **Its own database, not a store in `kcal`** ([src/data/db.ts](../src/data/db.ts)): the worker
-  and the app update on different schedules, and a shared database would tie the worker to the
-  app's schema versions (an old worker opening a database the app has upgraded, or the other way
-  round).
-- **The name** fits the shared origin (zheka.github.io's `SHARED-ORIGIN.md`) and must not start
-  with `kcal-lab-`: the lab's "Clear all lab data" deletes every database with that prefix.
-- **IndexedDB**, not localStorage (a worker can't use it) or the Cache API: it stores Blobs
-  directly, so the same inbox carries photos and files later. `idb` is already a dependency.
-- **Taking** is reading and deleting the records in one transaction: with two windows open,
-  only one gets a share. Records older than a day are dropped when taken.
-- The cost: one IndexedDB read per start, after the app has rendered.
+The inbox design is in [storage.md](storage.md#the-inbox): a database of its own,
+`kcal-share`; writers only add; the app takes all shares in one transaction, and only when the
+stored data is ready. The name fits the shared origin (zheka.github.io's `SHARED-ORIGIN.md`)
+and must not start with `kcal-lab-`: the lab's "Clear all lab data" deletes every database
+with that prefix.
 
 ## The debugging build
 
@@ -87,7 +79,7 @@ A database of its own, `kcal-share`, with one store, `inbox`: a record per share
    sharing", OK), an element of its own on `document.body`. `App` and its screens don't change.
    A little style in `style.css`.
 5. **Tests**
-   - unit: taking the inbox (one take gets it, the next nothing; old records dropped);
+   - unit: taking the inbox (one take gets it, the next nothing);
    - e2e, in `pwa.spec.ts` with the real worker: once it controls the page, submit a
      `<form method=post enctype=multipart/form-data action=share>` with a known file and text
      (a navigation POST, as Android makes); expect the popup with the right count at `/kcal/#/`,
@@ -98,6 +90,9 @@ A database of its own, `kcal-share`, with one store, `inbox`: a record per share
    text from Chrome, check the counts, screenshot at 412×915.
 
 ## Later: what was shared decides the form
+
+This section uses the 0.2 names (products, `validate.ts`, the 0.2 forms). Rewrite it when the
+0.3 forms exist.
 
 The worker stays dumb: it stores `{ at, title, text, url, files: Blob[] }` and redirects; it
 can't reach the app's code, and it is the slowest part to update. `share.ts` classifies a
@@ -119,14 +114,15 @@ share (plain code, tested in jsdom) and routes it:
   and come back.
 
 Either way a share lands as an **unsaved form**: nothing is stored until Save. The inbox record
-is deleted once a form is opened from it.
+is deleted when the app takes it (storage.md).
 
 ## Open
 
 - **A form open when a share comes is lost.** Drafts live in memory and a share reloads the
   page. Acceptable for the debugging build. Options: accept it (sharing is mostly from the day
   screen); keep drafts in `sessionStorage`, which also survives Android killing the app in the
-  background (preferred); `launch_handler` `focus-existing` with `launchQueue`, which avoids the
-  reload but probably doesn't deliver a POST's body on Android (to check first).
+  background, and keeps a taken share over a reload (preferred); `launch_handler`
+  `focus-existing` with `launchQueue`, which avoids the reload but probably doesn't deliver a
+  POST's body on Android (to check first).
 - **A share while a form is open**, once drafts survive: ask to replace it, or open a form of its
   own.

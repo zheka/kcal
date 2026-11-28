@@ -16,7 +16,7 @@ test.describe('day screen', () => {
       expect(box.width, `${name} is too small to tap`).toBeGreaterThanOrEqual(48);
     }
     await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
-    await expect(page.getByRole('img')).toHaveCount(5);
+    await expect(page.getByRole('img')).toHaveCount(6);
     const rows = page.locator('.meal-row');
     await expect(rows).toHaveCount(6);
     for (const row of await rows.all()) await expectOnScreen(row);
@@ -77,13 +77,13 @@ test.describe('meal composer', () => {
   });
 
   test('keeps Save on screen with many ingredients', async ({ seeded: page }) => {
-    await page.goto('#/meal/new');
+    await page.goto('#/new-meal');
     for (const food of [
       'egg',
       'banana',
       'skyr natural',
       'honey',
-      'oat flakes',
+      'oats with honey',
       'coffee',
       'water',
     ]) {
@@ -110,7 +110,7 @@ test.describe('meal composer', () => {
   test('fades the chip row’s edges where there are more chips to swipe to', async ({
     seeded: page,
   }) => {
-    await page.goto('#/meal/new');
+    await page.goto('#/new-meal');
     const chips = page.getByLabel('Foods');
     await expect(chips).toHaveClass(/fade-right/);
     await expect(chips).not.toHaveClass(/fade-left/);
@@ -123,8 +123,8 @@ test.describe('meal composer', () => {
     await expect(chips).not.toHaveClass(/fade-/);
   });
 
-  test('marks a product created for the meal as new, saved with it', async ({ seeded: page }) => {
-    await page.goto('#/meal/new');
+  test('marks a food made for the meal as new, saved with it', async ({ seeded: page }) => {
+    await page.goto('#/new-meal');
     await page.getByLabel('Find food').fill('Pumpkin soup at the café');
     await page.getByRole('button', { name: '＋ create “Pumpkin soup at the café”' }).click();
     await page.getByLabel('kcal', { exact: true }).fill('45');
@@ -138,7 +138,7 @@ test.describe('meal composer', () => {
     await page.getByRole('button', { name: 'Add unit' }).click();
 
     await expectNoHorizontalScroll(page);
-    const badge = page.getByRole('button', { name: 'Edit new product Pumpkin soup at the café' });
+    const badge = page.getByRole('button', { name: 'Edit new food Pumpkin soup at the café' });
     await expectOnScreen(badge);
     await expect(page.getByLabel('Unit of egg')).toContainText('large egg (new)');
     const save = page.getByRole('button', { name: 'Save + 1 new food, 1 new unit' });
@@ -151,34 +151,21 @@ test.describe('meal composer', () => {
 });
 
 test.describe('forms', () => {
-  test('recipe form: ingredients with amounts and units, units, totals', async ({
-    seeded: page,
-  }) => {
-    await page.goto('#/recipe/oats');
-    await expectNoHorizontalScroll(page);
-    for (const food of ['oat flakes', 'milk 1.5%', 'honey']) {
-      await expectOnScreen(page.getByLabel(`Amount of ${food}`));
-      await expectOnScreen(page.getByLabel(`Unit of ${food}`));
-    }
-    await expect(page.getByLabel('Unit name')).toHaveValue('bowl');
-    await expectOnScreen(page.getByRole('button', { name: 'Save' }));
-  });
-
-  test('product form: every nutrient and unit field fits', async ({ seeded: page }) => {
-    await page.goto('#/product/coffee');
+  test('food form: every nutrient and unit field fits', async ({ seeded: page }) => {
+    await page.goto('#/food/coffee');
     await expectNoHorizontalScroll(page);
     for (const label of [
       'kcal',
       'Protein (g)',
       'Fat (g)',
       'Carbs (g)',
+      'Fiber (g)',
       'Water (ml)',
       'Per amount',
-      'Per unit',
     ]) {
       await expectOnScreen(page.getByLabel(label, { exact: true }));
     }
-    for (const label of ['per g', 'per ml']) {
+    for (const label of ['g', 'ml']) {
       await expectOnScreen(page.getByRole('button', { name: label, exact: true }));
     }
     for (const unit of await page.getByLabel('Unit name').all()) await expect(unit).toBeVisible();
@@ -189,8 +176,7 @@ test.describe('forms', () => {
     ['menu', '#/menu'],
     ['goals', '#/goals'],
     ['settings', '#/settings'],
-    ['new product', '#/product/new'],
-    ['new recipe', '#/recipe/new'],
+    ['new food', '#/new-food'],
   ] as const) {
     test(`${name} fits the screen`, async ({ seeded: page }) => {
       await page.goto(route);
@@ -216,21 +202,4 @@ test('the close button returns to the screen it was opened from', async ({ seede
   await expect(page.getByRole('heading', { name: 'Menu' })).toBeVisible();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
-});
-
-test.describe('problem screen', () => {
-  test('data a newer version saved: Update app and Download, no Start fresh', async ({ page }) => {
-    await page.addInitScript(() =>
-      localStorage.setItem('kcal', JSON.stringify({ version: 'kcal 9.0.0', dishes: [] })),
-    );
-    await page.goto('#/');
-    await expect(
-      page.getByRole('heading', { name: 'Saved by a newer version of the app' }),
-    ).toBeVisible();
-    await expectNoHorizontalScroll(page);
-    for (const name of ['Update app', 'Download saved data']) {
-      await expectOnScreen(page.getByRole('button', { name }));
-    }
-    await expect(page.getByRole('button', { name: 'Start fresh' })).toHaveCount(0);
-  });
 });

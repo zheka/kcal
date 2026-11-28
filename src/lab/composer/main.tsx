@@ -11,7 +11,6 @@ import { useEffect, useState } from 'preact/hooks';
 import '@fontsource-variable/roboto/wght.css';
 import '../../style.css';
 import './composer.css';
-import { newId } from '../../core/foods';
 import { gemini } from '../../ai/browser';
 import { geminiKeys } from '../../ai/keys';
 import { MenuIcon } from '../../ui/icons';
@@ -176,7 +175,7 @@ function Composer({ lab, initial }: Props) {
           aria-label="New meal"
           onClick={() => {
             const meal: ComposedMeal = {
-              id: newId(),
+              id: crypto.randomUUID(),
               title: '',
               at: new Date().toISOString(),
               context: [],

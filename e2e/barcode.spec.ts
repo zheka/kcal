@@ -9,7 +9,7 @@ test.use({
   permissions: ['camera'],
 });
 
-test('scans a barcode, looks it up and fills the new product', async ({ seeded: page }) => {
+test('scans a barcode, looks it up and fills the new food', async ({ seeded: page }) => {
   await page.addInitScript((code) => {
     let frames = 0;
     (window as unknown as { BarcodeDetector: unknown }).BarcodeDetector = class {
@@ -40,7 +40,7 @@ test('scans a barcode, looks it up and fills the new product', async ({ seeded: 
     });
   });
 
-  await page.goto('#/product/new');
+  await page.goto('#/new-food');
   await page.getByRole('button', { name: 'Scan barcode' }).click();
   const scanner = page.getByRole('dialog', { name: 'Scan barcode' });
   await expect(scanner).toBeVisible();
@@ -62,6 +62,61 @@ test('scans a barcode, looks it up and fills the new product', async ({ seeded: 
   await expect(page.getByText('Skyr Natur (Arla)')).toBeVisible();
 });
 
+test('a scan in the meal with no match: a new food, filled; Done puts it in the meal', async ({
+  seeded: page,
+}) => {
+  await page.addInitScript((code) => {
+    let frames = 0;
+    (window as unknown as { BarcodeDetector: unknown }).BarcodeDetector = class {
+      detect() {
+        frames += 1;
+        return Promise.resolve(frames > 3 ? [{ rawValue: code, format: 'ean_13' }] : []);
+      }
+    };
+  }, CODE);
+  let asked = '';
+  await page.route('https://world.openfoodfacts.org/**', (route) => {
+    asked = route.request().url();
+    return route.fulfill({
+      json: {
+        status: 1,
+        product: {
+          product_name: 'Skyr Natur',
+          brands: 'Arla',
+          product_quantity_unit: 'g',
+          nutriments: {
+            'energy-kcal_100g': 63,
+            proteins_100g: 11,
+            fat_100g: 0.2,
+            carbohydrates_100g: 4,
+          },
+        },
+      },
+    });
+  });
+
+  await page.goto('#/new-meal');
+  await page.getByRole('button', { name: 'Scan barcode' }).click();
+  await expect(page.getByRole('heading', { name: 'New food' })).toBeVisible();
+  await expect(page.getByLabel(/^Name/)).toHaveValue('Skyr Natur (Arla)');
+  expect(asked).toContain(`/api/v2/product/${CODE}.json`);
+  await expectOnScreen(page.getByRole('button', { name: 'Done' }));
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-food.png` });
+  await page.getByRole('button', { name: 'Done' }).click();
+
+  await expect(page.getByRole('heading', { name: 'New meal' })).toBeVisible();
+  await expect(page.getByLabel('Amount of Skyr Natur (Arla)')).toHaveValue('100');
+  await expectOnScreen(page.getByRole('button', { name: 'Edit new food Skyr Natur (Arla)' }));
+  await expectNoHorizontalScroll(page);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-meal.png` });
+  await page.getByRole('button', { name: 'Save + 1 new food' }).click();
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(page.locator('.meal-row')).toHaveCount(7);
+  // saved with the meal: in the library
+  await page.goto('#/library');
+  await expect(page.getByText('Skyr Natur (Arla)')).toBeVisible();
+});
+
 test('the scanner closes with ×, turning the camera off', async ({ seeded: page }) => {
   await page.addInitScript(() => {
     (window as unknown as { BarcodeDetector: unknown }).BarcodeDetector = class {
@@ -79,7 +134,7 @@ test('the scanner closes with ×, turning the camera off', async ({ seeded: page
       return stream;
     };
   });
-  await page.goto('#/product/new');
+  await page.goto('#/new-food');
   await page.getByRole('button', { name: 'Scan barcode' }).click();
   await expect
     .poll(() => page.evaluate(() => !!document.querySelector('video')?.srcObject))
@@ -89,7 +144,7 @@ test('the scanner closes with ×, turning the camera off', async ({ seeded: page
     .getByRole('button', { name: 'Close' })
     .click();
   await expect(page.getByRole('dialog', { name: 'Scan barcode' })).toBeHidden();
-  await expect(page.getByRole('heading', { name: 'New product' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'New food' })).toBeVisible();
   // one stream, its track ended (allowing the browser a moment to report it)
   await expect
     .poll(
@@ -120,7 +175,7 @@ test('closing while the camera is still starting turns it off too', async ({ see
       return stream;
     };
   });
-  await page.goto('#/product/new');
+  await page.goto('#/new-food');
   await page.getByRole('button', { name: 'Scan barcode' }).click();
   await page
     .getByRole('dialog', { name: 'Scan barcode' })

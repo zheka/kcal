@@ -22,14 +22,15 @@ describe('formatting', () => {
 
   it('shows kcal and water whole, grams with a decimal below 10', () => {
     expect(formatNutrientValue(171.6, 'kcal')).toBe('172');
-    expect(formatNutrientValue(297.4, 'water')).toBe('297');
-    expect(formatNutrientValue(7.84, 'protein')).toBe('7.8');
-    expect(formatNutrientValue(15.12, 'protein')).toBe('15');
+    expect(formatNutrientValue(297.4, 'water_ml')).toBe('297');
+    expect(formatNutrientValue(7.84, 'protein_g')).toBe('7.8');
+    expect(formatNutrientValue(15.12, 'protein_g')).toBe('15');
   });
 
   it('names the amount', () => {
     expect(formatNutrient(690, 'kcal')).toBe('690 kcal');
-    expect(formatNutrient(48, 'protein')).toBe('48 g protein');
-    expect(formatNutrient(330, 'water')).toBe('330 ml water');
+    expect(formatNutrient(48, 'protein_g')).toBe('48 g protein');
+    expect(formatNutrient(330, 'water_ml')).toBe('330 ml water');
+    expect(formatNutrient(31.5, 'fiber_g')).toBe('32 g fiber');
   });
 });

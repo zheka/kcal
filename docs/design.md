@@ -2,9 +2,11 @@
 
 High-level design of kcal, a personal nutrition tracker.
 
-Status (2026-11-19): **UX agreed at a high level; backup format agreed** (see
-[backup-format.md](backup-format.md), not implemented yet). Items marked _(proposal)_ are
-suggestions not discussed yet; Open questions lists what is still undecided.
+Status (2026-11-28): **UX agreed at a high level for 0.2.** The 0.3 data, storage and backup
+are in [storage.md](storage.md). Where this document tells the 0.2 model (products with two
+bases, recipes, goal history), storage.md is correct. The 0.3 screens are not designed yet.
+Items marked _(proposal)_ are suggestions not discussed yet; Open questions lists what is
+still undecided.
 
 ## Goals and principles
 
@@ -26,98 +28,55 @@ suggestions not discussed yet; Open questions lists what is still undecided.
 - **Natural amounts.** Amounts are entered in the unit that is convenient for that product:
   grams, millilitres, pieces, cups, spoons, servings.
 - **Offline-first, serverless.** A PWA hosted as static files; all data on the device.
-- **Data stays easy to inspect, back up, and fix with scripts.** One versioned JSON document,
+- **Data stays easy to inspect, back up, and fix with scripts.** A versioned JSON backup,
   strict import.
 
 ## Concepts
 
-| Concept      | Meaning                                                                     |
-| ------------ | --------------------------------------------------------------------------- |
-| **Nutrient** | a quantity in food: `kcal`, `protein`, `fat`, `carbs`                       |
-| **Product**  | something with nutrients per g and/or per ml, from its label                |
-| **Recipe**   | products (and recipes) with amounts; usable everywhere a product is         |
-| **Unit**     | a way to measure a food: `piece` (in g), `cup` (in ml), `serving` (a share) |
-| **Meal**     | a logged entry: foods taken together, at a date and time                    |
-| **Water**    | a nutrient (ml): the water in drinks, counted towards a daily goal          |
-| **Goals**    | daily targets per nutrient                                                  |
-| **Weight**   | my body weight, at most one value per day                                   |
+| Concept      | Meaning                                                            |
+| ------------ | ------------------------------------------------------------------ |
+| **Nutrient** | a quantity in food: `kcal`, `protein`, `fat`, `carbs`, `fiber`     |
+| **Food**     | something with nutrients per 100 g or per 100 ml, from its label   |
+| **Unit**     | a way to measure a food: `g` or `ml` (its base), `piece`, `cup`    |
+| **Meal**     | a logged entry: foods taken together, at a date and time           |
+| **Water**    | a nutrient (ml): the water in drinks, counted towards a daily goal |
+| **Goals**    | daily ranges per nutrient                                          |
+| **Weight**   | my body weight, at most one value per day                          |
 
-"Food" below means a product or a recipe: wherever one can be used, so can the other.
+The data model is in [storage.md](storage.md#the-data). The sections below still say
+"product" and "recipe" (0.2): a product is a food now, and 0.3 has no recipes.
 
 ### Nutrients
 
-- `kcal`, `protein`, `fat`, `carbs` (g). The list is **built into the code**
-  (`src/config.ts`), so adding `fiber` or `sugar` later is a config change plus an optional
-  field.
-- **`water`** (ml) is a nutrient too (see Water).
-- **Zero is stored as 0; an empty nutrient is "not given"** (agreed): whatever is entered is
-  stored, and only what is empty is omitted. No single nutrient is required, kcal included,
-  but a product needs at least one value. For now a value not given counts as 0 in totals;
-  the data keeps the difference, so totals can later show that they are incomplete.
+- The nutrients, and 0 against "not given": [storage.md](storage.md#the-data). Water is a
+  nutrient too (see Water).
 - `kcal` comes **from the label**, not from the macros (labels round and use other factors).
 
 ### Products
 
-- **A product is measured in grams, in millilitres, or both** (agreed). It stores its
-  nutrients **per 1 g** (`perG`), **per 1 ml** (`perMl`), or both, as its label gives them:
-  food per 100 g, drinks per 100 ml. Each set says the product can be measured in that base.
-- **The two sets are independent** (agreed): an amount in g uses the per-g values, an amount
-  in ml the per-ml values, and nothing converts between them, so no density is ever guessed.
-  A strict conversion may come later as a separate field.
-- **All other units are defined by hand, per product**, each in exactly one base the product
-  has (agreed): `piece = 60 g`, `scoop = 30 g`, `cup = 250 ml` (my mug of milk). No standard
-  volume units are built in: "cup" means whatever my cup holds.
-- **Units belong to their food** (agreed): they are stored inside the product and mean
-  nothing outside it ("cup" of oats ≠ "cup" of milk). Nothing about units is shared between
-  foods except, as a typing aid, their names.
-- **`g` and `ml` are built in** (agreed): a product with per-g values can be measured in `g`,
-  one with per-ml values in `ml`; neither is stored as a unit, and both are reserved unit
-  names. There is no `kg` or `l`.
-- How products are stored: see [backup-format.md](backup-format.md).
+- **The base, the label and the units** of a food: [storage.md](storage.md#the-data). No
+  standard volume units are built in: "cup" means whatever my cup holds. There is no `kg` or
+  `l`.
 - The **last unit and amount used** for a food are preselected the next time.
 - **Nutrients can be entered and shown per any unit** of the product (agreed in principle):
   the product form has its units section right away, and the nutrient values are entered
   "per [100 g ▾]", where the selector also offers the product's units of that base
   (`per bar` = 45 g). So a label's per-serving column is copied as printed, and the app
-  converts it to per g or per ml, rounded once when stored.
-- **The form shows one base at a time**, with a `per g | per ml` switch (agreed); the switch
-  marks the bases that have values. **A base is stored exactly when at least one of its
-  values is filled** (0 counts): looking at the other side stores nothing, and clearing all of
-  a base's values removes it on save.
-- **A unit can only be in a base that has values** (agreed): a unit's g/ml selector offers
-  `ml` only once the ml side has a value. Clearing the last ml value while an ml unit exists
-  marks the unit ("cup is in ml: enter at least one value per ml"), and saving waits until
-  one of them is fixed. Saving is also refused while meals or recipes use the product in a
-  base that would disappear.
-- **A product needs at least one value** (agreed), per g or per ml; 0 counts (salt: 0 kcal).
-- **A nutrient left empty is not given; 0 is typed as 0** (agreed). For now, not given counts
-  as 0 in totals (no markers, no `≥` yet); the stored data keeps the difference.
+  converts it to per 100 of the base.
 - _(proposal)_ A soft warning when kcal and `4·P + 4·C + 9·F` differ by more than ~15%
   (catches typos like 25 for 2.5); it never blocks saving.
 - Amounts are decimals (`0.5 cup`); no fractions.
 - **Units are defined in two places** (agreed): in the product form (a units section:
   name + g or ml), and **on the fly in the composer**: the unit selector lists `g` and/or `ml`,
-  the food's units and **＋ new unit…**, which asks for a name and its g or ml, saves the unit on the food
-  and selects it. _(proposal: the new-unit form offers names already used on other foods as
-  chips, to keep names consistent.)_
+  the food's units and **＋ new unit…**, which asks for a name and its g or ml, saves the unit
+  on the food and selects it. _(proposal: the new-unit form offers names already used on other
+  foods as chips, to keep names consistent.)_
 - Grams are measured with a kitchen scale, so `g` is the everyday unit; other units are a
   convenience for things not worth weighing (an egg, a slice, my mug).
 
 ### Recipes
 
-- A recipe lists **ingredients**: a food (product or recipe) + amount + unit, like a meal.
-  "Oats with honey" = 60 g oats + 200 ml milk + 1 tsp honey.
-- **A recipe is eaten only in its own units** (agreed): the form asks what it makes
-  ("makes 6 servings", "makes 4 pieces"), and a recipe has at least one such unit. There is no
-  built-in unit for recipes, not even grams.
-- **"Makes 1600 g"** is one more unit: the weighed pot. Then "350 g of soup" from the scale is
-  right even when cooking changed the weight.
-- Its nutrients are **computed** from the ingredients, never typed: the whole recipe is the
-  sum of its ingredients, and one of a unit is that sum divided by what it makes. A recipe has
-  no weight or volume of its own, so ingredients in g and ml mix freely.
-- **Recipes are for things prepared as one dish**, not for repeating meals.
-- **Recipes can contain recipes**: `oats` (oats + water, cooked), `oats with honey` (oats +
-  honey), `oats with banana` (oats + banana). Cycles are refused.
+0.3 has no recipes. Dishes come later: [dishes-and-ai.md](dishes-and-ai.md).
 
 ### Meals
 
@@ -125,8 +84,8 @@ A meal is the logged entry: a group of products and recipes **taken together**, 
 and time. It has no name; a standalone snack or a single product is a meal too.
 
 - Meals are **live** (see Editing foods): they store only their foods, amounts and units;
-  their nutrients are computed from the current foods. How meals are stored: see
-  [backup-format.md](backup-format.md).
+  their nutrients are computed from the current foods. How meals are stored:
+  [storage.md](storage.md#the-data).
 - **No name.** An optional free-text name may be added later if a need shows up; nothing
   depends on it.
 - **Date and time** (agreed): set in the meal composer with a date-time control. It defaults
@@ -134,54 +93,25 @@ and time. It has no name; a standalone snack or a single product is a meal too.
   from another day: one minute after that day's last meal, or 12:00 if it has none. The
   date decides which day the meal counts towards; the time orders the meals within the day.
   It is the time the meal is (or will be) eaten, so it can be in the future.
-- **Stored as a UTC timestamp** (agreed); the day and time are shown in the device's current
-  time zone. The composer edits only the minute; the hidden seconds keep meals in the same
-  minute in the order they were logged.
+- **`consumed_at` is a Unix timestamp in ms** (storage.md); the day and time are shown in the
+  device's current time zone. The composer edits only the minute; the hidden seconds keep
+  meals in the same minute in the order they were logged.
 
 ### Goals
 
 Agreed:
 
-- **One daily target per nutrient**, and only for the nutrients I care about (likely `kcal`,
-  `protein`, and water). Nutrients without a goal are counted and shown, just not compared with
-  anything.
-- **Goals change over time, simply by editing them** (agreed). There is one "my goals" form;
-  saving it makes the new goals **effective from today** (the day of the edit), and the old
-  ones stay valid for the days before. No start dates to enter, no past or future dates. A
-  day is judged by the goals valid on that day, so changing goals never re-judges the past.
-  The history of goals is kept, so past data can later be analysed to suggest better goals.
-- **Old goals are explicit** when viewing a past day whose goals differ from the current
-  ones: the chart says so _(proposal: a small "Goals of Nov 1, 2026: 2000 kcal…" note under the
-  chart)_.
-- **Days before the first goals** show plain amounts, without goal lines.
+- **Goals are one record**: at least and at most per nutrient, only for the nutrients I care
+  about. There are no past goals: a past day shows the current goals. See
+  [storage.md](storage.md#the-data). Nutrients without a goal are counted and shown, just not
+  compared with anything.
 - Goals change a few times a year: the goals form lives in the menu.
 - **Nutrients without a goal are still shown** (agreed), e.g. to see the balance of protein,
   fat and carbs in the diet: **the chart has a bar for every nutrient** (agreed), plus the
   macro split as shares of the energy, e.g. `P 30% · F 30% · C 40%`.
 - Goals are **daily only**. Weekly and monthly averages are reports over the daily data, to
   add later, not goals.
-- **Direction** (whether going over is bad, like kcal, or fine, like protein) only changes
-  how the chart colours a bar. Added if cheap, as an optional property of a goal; not needed
-  for v1.
-
-```json
-"goals": [
-  { "perDay": { "kcal": 2000, "protein": 150, "water": 2000 }, "setAt": "2026-11-01T18:20:05.114Z" },
-  { "perDay": { "kcal": 2200, "protein": 160, "water": 2000 }, "setAt": "2027-01-15T07:02:44.590Z" }
-]
-```
-
-(`setAt` is when the goals form was saved, a UTC timestamp; it is never entered by hand. A set
-applies from the start of the local day containing `setAt`, so goals saved at 15:00 apply to the
-whole of that day. See [backup-format.md](backup-format.md).)
-
-- **Dates** (agreed): a day's title has the weekday and no year (`Wed, Nov 18`, or `Today`);
-  goal dates have the year and no weekday (`Nov 1, 2026`), as goals reach back for years.
-- **Goal sets are only ever added** (agreed). Each set is complete: a nutrient left out has no
-  goal from that day on. Saving twice on one day adds two sets, and the later one applies; the
-  goals history shows only the set that applies from each day. Nothing in the goals history is
-  replaced or deleted, so goals need no identity and no tombstones, and the newest decision
-  wins even across time zones (sets are in real-time order).
+- **Dates** (agreed): a day's title has the weekday and no year (`Wed, Nov 18`, or `Today`).
 
 ### Weight
 
@@ -196,7 +126,7 @@ Agreed:
   since daily weight jumps with water and food.)_
 - **No built-in linking** of weight with kcal (no estimated burn, no goal suggestions): deeper
   analysis is done by exporting the data to an AI. So the export must carry everything:
-  meals, foods, goals history and weights.
+  meals, foods, goals and weights.
 
 ```json
 "weights": [{ "date": "2026-11-17", "kg": 78.4 }]
@@ -215,16 +145,15 @@ Agreed:
   1 ml per ml, coffee and tea about 0.99, milk about 0.88, broth soups about 0.85–0.9.
 - **The water goal** is a target like the others (e.g. 2000 ml), and water has its own bar in
   the day chart, on its own scale (ml).
-- **No built-in foods** (agreed). Water is an ordinary product that a fresh start creates
-  (per g and per ml: 1 ml of water, 0 of everything else), editable, renamable and deletable when unused like
-  any other. Pure protein, fat or carbs, to estimate a meal as macros, are products you make
-  yourself if you want them.
+- **No built-in foods** (agreed). Water is an ordinary food that reset creates
+  ([storage.md](storage.md#global-operations)), editable like any other. Pure protein, fat or
+  carbs, to estimate a meal as macros, are foods you make yourself if you want them.
 - **Quick buttons** (agreed) on the day screen start a meal: each is a label (an emoji or a
   short text) and, optionally, a food with an amount. One with a food opens the composer with
   that food and amount in it (💧 → water 250 ml); one without opens an empty meal (🍽️). A
-  fresh start has 💧 and 🍽️. They are settings, stored in the backup; for now they are
-  changed by editing the backup JSON (a settings screen may come later). See
-  [backup-format.md](backup-format.md).
+  fresh start has 💧 and 🍽️. They are preferences, in the backup
+  ([storage.md](storage.md#the-data)); for now they are changed by editing the backup JSON (a
+  screen may come later).
 - Drinks are rows in the day list like any meal; every row shows the nutrients that have
   goals, so a glass of water shows its `250 ml water`.
 
@@ -245,10 +174,10 @@ Agreed:
 - **The UI makes the difference explicit.** Editing a food that is used says what it will
   change ("used in 14 meals and 2 recipes; saving changes them too"). Next to **Edit** there
   is **Copy as new**: a new food prefilled from this one, to change and save under a new name.
-  _(proposal: Copy as new offers to archive the old food, so the chips show only the new one.)_
+  _(proposal: Copy as new offers to delete the old food, so the chips show only the new one.)_
 - The same holds for units: changing a unit's grams corrects every use; a different cup is a
   new unit.
-- Foods that are used can be archived, never deleted.
+- A delete sets `deleted_at`: meals keep the food ([storage.md](storage.md#local-changes)).
 
 ## Screens
 
@@ -261,8 +190,9 @@ layouts are checked with screenshots at that size.
 - **Closing a screen: × in the top-right corner** (agreed), the usual pattern for sub-screens
   and sheets, as a 48 × 48 px tap target; the title is on the left. It returns to the screen it
   was opened from, and on a form it discards what wasn't saved, so **forms have no Cancel
-  button**. A form left to create a product for it (from the food picker) stays as it was. The day screen has ‹ date › and ☰ instead, since its arrows move between
-  days. Icons are drawn as SVG.
+  button**. A form left to create a product for it (from the food picker) stays as it was. The
+  day screen has ‹ date › and ☰ instead, since its arrows move between days. Icons are drawn
+  as SVG.
 - **One theme: dark** (agreed), whatever the phone's setting. Colours are tokens, so more
   themes can be added later as other sets of them.
 - **The main actions stay at the bottom**, within thumb reach: ＋ Eat on the day screen,
@@ -361,9 +291,7 @@ Where the planning happens.
   with live totals. After composing, the recipe gets its **units**: what it makes ("6
   servings", "4 pieces", "1600 g" if the pot is weighed), at least one.
 - No "save meal as recipe": a meal and a dish are different things.
-- Products and recipes can be edited. A food in use cannot be deleted.
-- _(Later)_ Archiving: archived foods are hidden from the chips but kept, since meals and
-  recipes refer to them.
+- Foods can be edited and deleted. What a delete does: [storage.md](storage.md#local-changes).
 
 ### Stats and reports
 
@@ -385,11 +313,11 @@ screen stays about today.)_
   (`0.05 MB · data format kcal 0.2.0`), shown apart from the app's version, as the two change
   independently. Then **Gemini**: the keys, **Key** ("Cheap Gemini key": free tier, asked
   first) and **Key 2** ("Reliable Gemini key": paid, spent only when a task needs its answer
-  sooner), the user's own: kept in the app's IndexedDB database `kcal` (`src/data/db.ts`),
-  never in a backup, sent only to Gemini. Which model a task asks, with which thinking and
-  temperature, and how soon it needs the answer, is built in (`src/ai/tasks.ts`), not a
-  setting: each task's prompt is tuned to exactly that, so it changes through the bench and a
-  new build. How the keys and retries serve that: [ai.md](ai.md).
+  sooner), the user's own: kept in the device settings, IndexedDB `kcal-settings`
+  ([storage.md](storage.md#settings)), never in a backup, sent only to Gemini. Which model a
+  task asks, with which thinking and temperature, and how soon it needs the answer, is built
+  in (`src/ai/tasks.ts`), not a setting: each task's prompt is tuned to exactly that, so it
+  changes through the bench and a new build. How the keys and retries serve that: [ai.md](ai.md).
 
 ## Technical design
 
@@ -397,8 +325,8 @@ screen stays about today.)_
 
 A static PWA with no server (see UI rendering for the choice of Preact):
 
-- **TypeScript + Vite**; one-way data flow (UI event → store action → new state → saved →
-  views update).
+- **TypeScript + Vite**; one-way data flow (a form → `apply` → the screen reads again; see
+  [ui-0.3.md](ui-0.3.md)).
 - **Preact + `@preact/signals`** for views, written as JSX components.
 - `src/core/` pure logic (units, nutrient maths, recipes, goals, integrity checks), no DOM,
   storage or Preact; `src/data/` storage, backup and exports; `src/ui/` components. Charts are
@@ -411,145 +339,31 @@ A static PWA with no server (see UI rendering for the choice of Preact):
 
 ### Stored data
 
-**The format of the stored data and the backup is specified in
-[backup-format.md](backup-format.md).** In short: only what was entered is stored, every
-number shown is derived; records refer to each other by UUID; units live inside their
-product; the file is deterministic (fixed field and list order).
+The data model, each write and read, the checks and the failures are in
+[storage.md](storage.md); the backup file in [backup-format.md](backup-format.md); how the 0.3
+screens read and save, and the failure screens, in [ui-0.3.md](ui-0.3.md). Moves between data
+models: [convert.md](convert.md).
 
 **Three forms of the data** (agreed, the guiding principle):
 
 ```
-forms ──(save: check, convert, round)──▶ stored data ──(derive)──▶ in-memory tables
-  ▲                                          │
-  └────────────(open a form to edit)─────────┘
+forms ──(save: check, convert)──▶ stored data ──(derive)──▶ values for the screens
+  ▲                                    │
+  └──────────(open a form to edit)─────┘
 ```
 
-| Form                 | Made for            | What it holds                                                                           |
-| -------------------- | ------------------- | --------------------------------------------------------------------------------------- |
-| **Forms**            | easy to enter       | text as typed, values per a label's column ("per bar"), "makes 6 servings", local times |
-| **Stored data**      | consistent to store | the canonical data in exactly the format of this file; the single source of truth       |
-| **In-memory tables** | easy to use         | foods by id, units with exact amounts, nutrients per g or ml, meals by day; all derived |
-
-- **The stored data is primary**: the one source of truth, and every other form is converted
-  to it (forms, on save) or derived from it (tables, and forms opened for editing). It is:
-  - **normalized**: every fact is stored once; nothing derived, duplicated or cached is stored;
-  - **consistent**: checked on every change and every load, so it is always valid.
-- The app keeps the stored data in memory in this format, with omitted lists and objects
-  filled in as empty; saving writes it out (omitting them again), restoring reads it in.
-- **Data flows one way.** Saving a form converts what was typed into stored data; the tables
-  are then recomputed from the stored data. Tables are never edited and never written back;
-  opening a form to edit starts from the stored data.
-- **Conversion and rounding happen in one place**: form → stored. That is where "rounded once,
-  when stored" lives.
-- **One integrity check**, on stored data, for form saves and imports alike; forms only give
-  friendly messages first.
-- **No cascading writes**: an edit changes stored data, and everything derived is recomputed.
-- **Only the stored format is versioned**; forms and tables can change freely.
-- **Tests** cover the three conversions (form → stored, stored → form, stored → tables) and the
-  round trip stored → file → stored, byte for byte.
-
-### Derived data: computed, never stored
-
-"Live" means **no cascading writes**: editing a product changes one record, and everything
-that uses it is recomputed on the next render.
-
-```
-product → per g, per ml     (stored)
-recipe  → whole recipe      Σ(ingredient nutrients); one unit = whole / makes
-meal    → nutrients         Σ(ingredient nutrients)
-day     → nutrients         Σ meals of that date
-```
-
-- **Food table.** One derived map `foodId → { nutrients per unit, units }` for all foods,
-  built by recursion with memoisation (recipes resolve their ingredients first) and a cycle
-  guard. It is **rebuilt from scratch whenever any food changes**: a few hundred foods take
-  well under a millisecond, so there is no smart invalidation.
-- **Meals, days, stats** are plain sums over the food table. A day is ~30 lookups; a year of
-  stats ~10 000, still under a millisecond. Nothing else is cached.
-- **"Used in N meals and M recipes"** is a scan over meals and recipes on demand
-  (milliseconds), not a stored index.
-- **A recipe** is the sum of its ingredients; one of its units is that sum divided by what
-  the unit makes, divided last.
-- **The in-memory food table** holds, for every product, the exact g or ml of each of its
-  units (integer thousandths) and the nutrients per g and per ml, so an amount becomes exact
-  g or ml first and nutrients last: 100 g and 4 × 25 g give exactly the same result.
-
-### Changes
-
-Agreed: **every edit is a change, shaped like the data.** A change has the same lists and
-fields as the stored data, every part optional, with whole records (no field-level patches);
-the whole data is just the largest change.
-
-- **Applying** (`applyChange(data, change)`, pure): a record replaces the one with its id, or
-  is added; records the change doesn't mention stay. Goal sets in a change are added (goals
-  are append-only); `settings`, when present, replaces the settings. Then the result is checked
-  as a whole (see Integrity) and saved, or nothing changes.
-- **Deleting** is a tombstone in the same list: `"meals": [{ "id": "m:abc", "deleted": true }]`.
-  For now tombstones exist only in changes, never in stored data.
-- **Forms produce changes.** A meal's or recipe's draft holds a change with its pending foods;
-  its food table is the data with that change applied, and saving adds the meal or recipe to
-  the change and applies it at once.
-- **Pending edits of existing foods are rebased.** A draft that adds a unit to an existing food
-  remembers the version of the food it started from; if the food was saved meanwhile (e.g.
-  renamed in the library), saving the meal rebuilds it from the stored version plus the new
-  unit, so the draft never undoes another edit.
-- **Restoring a backup is not a change**: it replaces everything.
-- **Sync later** (agreed shape): pushing sends the records changed since the last sync as a
-  change; the server keeps the newer version of each record (by `updatedAt`), and a deletion
-  stays deleted (ids are never reused); pulling is a restore from the server. `updatedAt` on
-  every record and tombstones in stored data are added to the format when sync arrives.
-
-### Integrity
-
-Checked on every load and every import: see [backup-format.md](backup-format.md). Every
-problem is reported with where it is (`product #3 "egg", unit #2: grams must be a positive
-number`). References are checked only once everything else is well-formed, so each message
-has a single cause.
-
-### Storage
-
-- The whole state lives **in memory** as one object, and every change saves the whole
-  document.
-- Size: meals hold only references and amounts, so the data grows by roughly 0.5–1 MB a year;
-  serialising it takes a few milliseconds.
-- **`localStorage`** (agreed): the document is stored as one value under the key `kcal`. It
-  loads synchronously at startup (no loading state), is simple to test and easy to inspect in
-  the browser's tools. Its cap of about 5 million characters is roughly 5+ years of data away;
-  the settings show the saved size and warns past 3 million. Storage sits behind
-  `loadSaved()`/`saveData()`, so moving to IndexedDB later is a contained change: read the old
-  key once, write it to IndexedDB, remove the key. Eviction and persistent storage are the same
-  for both.
-- **Every change is checked before it is saved**: the store runs the integrity check on the new
-  data and saves it before showing it; an invalid change or a failed save changes nothing.
-- **More than one window.** The app may be open in two windows at once (the installed app and
-  a browser tab, or an old tab the browser keeps alive), each saving the whole document. So
-  storage remembers the saved text this window last read or wrote, and before every change
-  the store takes in what another window saved since (`savedByOtherWindow()`), then applies
-  the change on that: a change holds only its own records and tombstones, so applying it again
-  on the latest data merges, and a save never erases the other window's. A window also shows
-  the other's data when it saves (the `storage` event) and when it comes back to the front.
-  If the other window saved data this one can't read (a newer version of the app), nothing is
-  saved over it, and saving says to reload the app. Import replaces everything, but it too
-  first takes in what another window saved, so it never saves over data this window can't
-  read; export does the same, so the file is what is saved now.
-- **Versioning.** The document carries `"version": "kcal <semver>"`, which marks it as a kcal
-  file and versions its schema (independent of app releases). While `0.x`, a minor bump may
-  break (needs a migration) and a patch only adds optional fields. The app accepts the same
-  `0.minor` with a patch up to its own; saved data of an older version is migrated silently on
-  load once migrations exist.
-- **Strict import.** Import replaces all data and is all-or-nothing: a file with any problem
-  (see Integrity) is refused with the list of problems; nothing is silently fixed.
-- **Check on load.** Saved data is checked like an import on every start. If it fails, the
-  app shows a **problem screen** with the problems and two actions: download the saved data
-  unchanged (to fix it at the desk), or start fresh (two-tap confirmation).
-- **Newer saved data is not broken.** Data saved by a newer version of the app (a browser tab
-  already on a new version while the installed app, which switches only on its next launch,
-  still runs the old one) is fine: the problem screen says so and offers **Update app** and
-  download, never Start fresh, which would delete valid data. Update app switches to a waiting
-  new version; otherwise it checks, then reloads, which also loads a version another window
-  already installed (nothing waits in this window then), offline too.
-- Persistent storage is requested, so the browser does not evict the data.
-- Later sync fits this model: records with ids, plus `updatedAt` and tombstones (see Changes).
+- **The stored data is primary**: the one source of truth. Forms convert to it, and the
+  screens compute from it.
+- **Normalized**: each fact is stored once; nothing derived, duplicated or cached is stored.
+- **Data flows one way.** Computed values are never edited and never written back. A form
+  that opens to edit starts from the stored data.
+- **Conversion happens in one place**: form → stored.
+- **No cascading writes**: an edit changes stored data, and everything derived is computed
+  again.
+- **Only the stored format is versioned**; forms and computed values can change freely.
+- **Size**: meals hold only references and amounts, so the data grows by roughly 0.5–1 MB a
+  year.
+- **Sync later**: records have ids and `deleted_at`; sync adds `updated_at`.
 
 ### Backup vs analysis export
 
@@ -557,7 +371,7 @@ Two different files for two different readers:
 
 - **Backup**: the stored data exactly (ids, references). For restore and scripts.
 - **Analysis export** (for an AI): flattened and self-explanatory: each meal with its time, food
-  names, grams and computed nutrients; daily totals with the goals valid that day; weights.
+  names, grams and computed nutrients; daily totals with the goals; weights.
   Generated from the derived data, never imported. This keeps the backup exact without making
   analysis depend on joining ids.
 
@@ -569,9 +383,7 @@ Agreed: **Preact** from the start.
   with a live chart), product and recipe forms with unit selectors, the goals form, stats.
   Writing each screen as a function of the data avoids hand-written DOM syncing, which is
   where bugs would come from, and typing in an amount never loses focus.
-- **Signals fit the derived-data model**: the state is a few signals (products, recipes,
-  meals, goals, weights); the food table, day totals and stats are `computed` signals over
-  them, so only what depends on a change updates.
+- How a screen gets its data: [ui-0.3.md](ui-0.3.md).
 - `src/core/` stays framework-free: the signals wrap plain functions, which are tested
   without Preact.
 
@@ -585,7 +397,7 @@ fonts and icons are bundled too.
 ## Later
 
 - Stats screen contents: weekly/monthly/yearly averages against goals, weight charts.
-- More nutrients (`fiber`, `sugar`, `salt`).
+- More nutrients (`sugar`, `salt`).
 - Product lookup in Open Food Facts (search, barcode) to prefill a new product.
 - Sync between devices.
 - Analysis export for AI (see Technical design), CSV if useful.
@@ -595,23 +407,17 @@ fonts and icons are bundled too.
 UX details still to decide:
 
 1. ~~Unknown nutrient values~~: decided, an omitted nutrient counts as 0.
-2. **New food replacing an old one**: when `milk` is copied as new and the old one archived,
-   may the new one also be called `milk` (names repeating among archived foods)?
+2. ~~New food replacing an old one~~: decided, names can repeat
+   ([storage.md](storage.md#the-data)).
 3. **Meal rows** on the day screen: totals as numbers or as a small inline chart; what tapping
    the row itself does.
 4. ~~Water in the day list~~: decided, drinks are rows like any meal, showing the nutrients
    that have goals.
 5. The _(proposal)_ items above, to confirm or change while building.
-6. **A unit in use can't be removed, but doesn't say so on a phone**: its × is disabled, and the
-   reason ("Used in 3 ingredients") is only a hover tooltip. Options: A, a hint under every
-   used unit's row; B (preferred so far), a tappable × that shows the reason under the row
-   instead of removing the unit. Skipped for now.
+6. ~~A unit in use can't be removed~~: in 0.3, a unit is never removed, only deleted
+   ([storage.md](storage.md#the-data)).
 7. **Barcodes: one product, several packs; adding and removing barcodes; merging products**:
    discussed in [barcodes.md](barcodes.md). Skipped for now.
-
-Technical questions (see Technical design):
-
-- Recipe cooked weight when ingredients change: ask to re-check it?
 
 ## First prototype
 

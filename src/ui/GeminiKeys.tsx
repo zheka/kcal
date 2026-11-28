@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import { ConfirmButton } from './ConfirmButton';
-import { type KeyName, keys, loadKeys, setKey } from '../ai/keys';
+import { type KeyName, keys, keysFailure, loadKeys, setKey } from '../ai/keys';
 
 /**
- * The Gemini keys, the user's own, kept on this device only (the app's IndexedDB, never in a
+ * The Gemini keys, the user's own, kept on this device only (its settings, never in a
  * backup): Key, cheap (free tier), asked first, and Key 2, reliable (paid), spent only when a
  * task needs its answer sooner than Key gives it (src/ai/gemini/). In the app's
  * Settings and the lab's menu alike, both editing the same keys.
@@ -13,6 +13,7 @@ export function GeminiKeys() {
   return (
     <section class="section">
       <h2 class="label">Gemini</h2>
+      {keysFailure.value && <p class="error">Could not read the keys: {keysFailure.value}</p>}
       <KeyField name="gemini" label="Key" placeholder="Key: cheap Gemini key" />
       <KeyField name="gemini-2" label="Key 2" placeholder="Key 2: reliable Gemini key" />
     </section>
