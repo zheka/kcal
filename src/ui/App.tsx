@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
 import { dropDraft } from './drafts';
+import { DriveBanner } from './DriveBackup';
 import { DayNav, DayScreen } from './DayScreen';
 import { FoodScreen } from './FoodForm';
 import { GoalsScreen } from './GoalsScreen';
@@ -96,6 +97,7 @@ export function App() {
           </button>
         )}
       </header>
+      <DriveBanner onSettings={screen.kind === 'settings'} />
       {/* A new route is a new screen: forms start from their own state. */}
       <main key={path}>{body}</main>
     </div>

@@ -6,6 +6,7 @@ import { backupJson, readBackup } from '../data/backup';
 import { FORMAT_VERSION, type Store } from '../data/store';
 import { ConfirmButton } from './ConfirmButton';
 import { downloadText } from './download';
+import { DriveSection } from './DriveBackup';
 import { GeminiKeys } from './GeminiKeys';
 import { failureMessage, ReadFailed } from './ReadFailed';
 import { isAppFailure, report } from './shell';
@@ -23,6 +24,7 @@ export function SettingsScreen() {
   return (
     <div class="form">
       <Backup />
+      <DriveSection />
       <GeminiKeys />
     </div>
   );

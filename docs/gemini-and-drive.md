@@ -79,5 +79,6 @@ Neither is a place the store keeps data: the export follows the store's changes 
 3. The manual Gemini test above.
 4. The exchange format, then removing the AI from the app; what becomes of the lab and the
    bench is decided then.
-5. Export to Drive.
+5. Export to Drive. Its first step, the backup to one Drive file, is built:
+   [drive-backup.md](drive-backup.md).
 6. Sync, later.

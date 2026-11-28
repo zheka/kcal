@@ -62,3 +62,11 @@ export const LABEL_MAX_CHARS = 12;
 
 /** Decimals every stored number may have at most. */
 export const STORED_DECIMALS = 3;
+
+/**
+ * The Google OAuth client of the Drive backup (docs/drive-backup.md): a Web client of the
+ * Google Cloud project "kcal", for the origins zheka.github.io and localhost:5280/4280. Public,
+ * not a secret.
+ */
+export const GOOGLE_CLIENT_ID =
+  '35244848388-beuhra6br3f02rufg8offk5400hlohh5.apps.googleusercontent.com';
