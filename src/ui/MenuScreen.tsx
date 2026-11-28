@@ -1,17 +1,17 @@
 import { checkForUpdate, installUpdate, updateState, type UpdateState } from '../pwa';
-import { navigate } from './router';
+import { navigate, paths } from './router';
 
 /** Where to go (Library, Goals, Settings), and last the app's version, which also updates it. */
 export function MenuScreen() {
   return (
     <div class="menu">
-      <button type="button" class="menu-item" onClick={() => navigate('/library')}>
+      <button type="button" class="menu-item" onClick={() => navigate(paths.library())}>
         Library
       </button>
-      <button type="button" class="menu-item" onClick={() => navigate('/goals')}>
+      <button type="button" class="menu-item" onClick={() => navigate(paths.goals())}>
         Goals
       </button>
-      <button type="button" class="menu-item" onClick={() => navigate('/settings')}>
+      <button type="button" class="menu-item" onClick={() => navigate(paths.settings())}>
         Settings
       </button>
       <AppVersion />

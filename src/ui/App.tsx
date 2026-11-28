@@ -1,141 +1,117 @@
 import type { JSX } from 'preact';
-import type { Ingredient } from '../core/types';
-import type { Store } from '../state/store';
-import { LibraryScreen } from './LibraryScreen';
-import { MenuScreen } from './MenuScreen';
-import { ProductForm } from './ProductForm';
-import { RecipeForm } from './RecipeForm';
-import { isValidDate } from '../core/time';
-import { DayNav, DayScreen } from './DayScreen';
-import { GoalsScreen } from './GoalsScreen';
-import { SettingsScreen } from './SettingsScreen';
-import { MealComposer } from './MealComposer';
-import { dropDraft, productRequest } from './drafts';
+import type { Failure } from '../data/store';
+import { dropDraft } from './drafts';
 import { CloseIcon, MenuIcon } from './icons';
-import { goBack, navigate, route, today } from './router';
+import { MenuScreen } from './MenuScreen';
+import { ProblemScreen } from './ProblemScreen';
+import { goBack, navigate, paths, route, today, type Screen } from './router';
+import { fatal, isAppFailure } from './shell';
+import { useSnapshot, useStore } from './snapshot';
 
-interface Screen {
+interface View {
   title: string;
   body: JSX.Element;
-  /** Replaces the back button and title (the day screens). */
-  header?: JSX.Element;
+  /** The day screens: the menu button in place of Close. */
+  root?: boolean;
 }
 
-function dayScreen(store: Store, date: string): Screen {
-  return {
-    title: date,
-    header: <DayNav date={date} />,
-    body: <DayScreen store={store} date={date} />,
-  };
+function viewOf(screen: Screen): View {
+  switch (screen.kind) {
+    case 'today':
+      return { title: today.value, body: <NotPorted />, root: true };
+    case 'day':
+      return { title: screen.date, body: <NotPorted />, root: true };
+    case 'new-meal':
+      return { title: 'New meal', body: <NotPorted /> };
+    case 'meal':
+      return { title: 'Meal', body: <NotPorted /> };
+    case 'meal-again':
+      return { title: 'Eat again', body: <NotPorted /> };
+    case 'library':
+      return { title: 'Library', body: <NotPorted /> };
+    case 'new-food':
+      return { title: 'New food', body: <NotPorted /> };
+    case 'food':
+      return { title: 'Food', body: <NotPorted /> };
+    case 'goals':
+      return { title: 'Goals', body: <NotPorted /> };
+    case 'settings':
+      return { title: 'Settings', body: <NotPorted /> };
+    case 'menu':
+      return { title: 'Menu', body: <MenuScreen /> };
+    case 'not-found':
+      return { title: 'Not found', body: <p class="empty">Nothing here.</p> };
+  }
 }
 
-/** A new meal's first ingredient, from a quick button: `food`, `amount` and `unit`. */
-function startOf(params: URLSearchParams): Ingredient | undefined {
-  const food = params.get('food');
-  const unit = params.get('unit');
-  const amount = Number(params.get('amount'));
-  return food && unit && amount > 0 ? { amount, food, unit } : undefined;
+const NO_MEALS = { ids: [] };
+
+/**
+ * A screen of 0.2 that is not on the 0.3 store yet (docs/ui-0.3.md, Order of work). It reads
+ * as a screen does, so the failures show as they will.
+ */
+function NotPorted() {
+  const { failure, reload } = useSnapshot(NO_MEALS);
+  if (failure && !isAppFailure(failure)) {
+    return (
+      <div class="actions column">
+        <p class="error">Could not read the data: {messageOf(failure)}</p>
+        <button type="button" class="button" onClick={reload}>
+          Try again
+        </button>
+      </div>
+    );
+  }
+  return <p class="empty">Not ported yet.</p>;
 }
 
-function screenFor(store: Store, path: string, params: URLSearchParams): Screen {
-  if (path === '/') return dayScreen(store, today.value);
-  const day = /^\/day\/(.+)$/.exec(path);
-  if (day && isValidDate(day[1]!)) return dayScreen(store, day[1]!);
-  const draftKey = `${path}?${params.toString()}`;
-  if (path === '/meal/new') {
-    return {
-      title: params.has('from') ? 'Eat again' : 'New meal',
-      body: (
-        <MealComposer
-          store={store}
-          id={null}
-          draftKey={draftKey}
-          {...(params.get('date') ? { date: params.get('date')! } : {})}
-          {...(params.get('from') ? { copyOf: params.get('from')! } : {})}
-          {...(startOf(params) ? { start: startOf(params)! } : {})}
-        />
-      ),
-    };
+function messageOf(failure: Failure): string {
+  switch (failure.reason) {
+    case 'invalid':
+      return failure.problems.join('; ');
+    case 'storage':
+    case 'unavailable':
+    case 'unexpected':
+      return failure.message;
+    default:
+      return failure.reason;
   }
-  const meal = /^\/meal\/(.+)$/.exec(path);
-  if (meal) {
-    return {
-      title: 'Meal',
-      body: <MealComposer store={store} id={meal[1]!} draftKey={draftKey} />,
-    };
-  }
-  if (path === '/goals') return { title: 'Goals', body: <GoalsScreen store={store} /> };
-  if (path === '/settings') return { title: 'Settings', body: <SettingsScreen store={store} /> };
-  if (path === '/menu') return { title: 'Menu', body: <MenuScreen /> };
-  if (path === '/library') return { title: 'Library', body: <LibraryScreen store={store} /> };
-  if (path === '/product/new') {
-    return {
-      title: 'New product',
-      body: (
-        <ProductForm
-          store={store}
-          id={null}
-          initialName={params.get('name') ?? ''}
-          initialBarcode={params.get('barcode') ?? undefined}
-          forDraft={params.has('add') ? (productRequest() ?? undefined) : undefined}
-        />
-      ),
-    };
-  }
-  const product = /^\/product\/(.+)$/.exec(path);
-  if (product) {
-    return { title: 'Product', body: <ProductForm store={store} id={product[1]!} /> };
-  }
-  if (path === '/recipe/new') {
-    return {
-      title: 'New recipe',
-      body: <RecipeForm store={store} id={null} draftKey={draftKey} />,
-    };
-  }
-  const recipe = /^\/recipe\/(.+)$/.exec(path);
-  if (recipe) {
-    return {
-      title: 'Recipe',
-      body: <RecipeForm store={store} id={recipe[1]!} draftKey={draftKey} />,
-    };
-  }
-  return { title: 'Not found', body: <p class="empty">Nothing here.</p> };
 }
 
-export function App({ store }: { store: Store }) {
-  const { path, params } = route.value;
-  const { title, body, header } = screenFor(store, path, params);
+/** The shell: the screen of the route, or the full screen of a failure for the app. */
+export function App() {
+  const store = useStore();
+  const failure = fatal.value;
+  if (failure) return <ProblemScreen failure={failure} store={store} />;
+
+  const { path, screen } = route.value;
+  const { title, body, root } = viewOf(screen);
   return (
     <div class="app">
       <header class="topbar">
-        {header ? (
-          <>
-            {header}
-            <button
-              type="button"
-              class="icon-button push-right"
-              aria-label="Menu"
-              onClick={() => navigate('/menu')}
-            >
-              <MenuIcon />
-            </button>
-          </>
+        <h1>{title}</h1>
+        {root ? (
+          <button
+            type="button"
+            class="icon-button push-right"
+            aria-label="Menu"
+            onClick={() => navigate(paths.menu())}
+          >
+            <MenuIcon />
+          </button>
         ) : (
-          <>
-            <h1>{title}</h1>
-            <button
-              type="button"
-              class="icon-button push-right"
-              aria-label="Close"
-              onClick={() => {
-                // Closing discards the screen's unsaved form, as Cancel did.
-                dropDraft(`${path}?${params.toString()}`);
-                goBack('/');
-              }}
-            >
-              <CloseIcon />
-            </button>
-          </>
+          <button
+            type="button"
+            class="icon-button push-right"
+            aria-label="Close"
+            onClick={() => {
+              // Closing drops the screen's unsaved draft.
+              dropDraft(path);
+              goBack(paths.today());
+            }}
+          >
+            <CloseIcon />
+          </button>
         )}
       </header>
       {/* A new route is a new screen: forms start from their own state. */}

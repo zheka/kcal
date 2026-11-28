@@ -7,7 +7,9 @@ import type { Failure } from '../data/store';
  */
 
 /** A failure after which the app cannot go on: `App` shows its full screen. */
-export type AppFailure = Extract<Failure, { reason: 'newer' | 'unavailable' | 'damaged' }>;
+export type AppFailure =
+  | { ok: false; reason: 'newer' | 'damaged' }
+  | { ok: false; reason: 'unavailable'; message: string };
 
 /** The first failure for the app, or nothing. */
 export const fatal = signal<AppFailure | undefined>(undefined);

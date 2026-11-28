@@ -649,14 +649,7 @@ select.input.base {
   gap: 4px;
 }
 
-/* Problem screen */
-
-.problem-screen {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding-top: max(24px, env(safe-area-inset-top));
-}
+/* A list of problems, e.g. of a refused import */
 
 .problems {
   margin: 0;
