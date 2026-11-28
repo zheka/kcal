@@ -1,7 +1,7 @@
 # The 0.3 UI: the port
 
 This document is the plan for the screens on the 0.3 data model ([storage.md](storage.md)).
-Status (2026-11-28): **under discussion, nothing built.**
+Status (2026-11-28): **agreed, nothing built**, except the questions under Parked.
 
 **Scope: a plain port.** The screens of today stay, with their behaviour. A screen changes only
 where the 0.3 model makes it change. Each change is minimal first; improvements come after
@@ -59,9 +59,7 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
   base with it.
 - **Values:** per 100 of the base, or "per [unit ▾]" as today. On save, the form changes them
   to per 100, rounded to 3 decimals at most.
-- **Units:** a name and a size in the base (`slice: 30 g`). The name can be empty; the form
-  warns about a name that repeats. The order is the picker order. The × of a unit deletes it,
-  also if a meal uses it. A unit that is not saved yet goes from the draft.
+- **Units:** parked (below).
 - **Barcodes** show as small links to Open Food Facts (`4006040007017 ↗`), each with × to
   detach it. They come only from a scan (below). Each food form has the scan button.
 - **No recipes:** `RecipeForm` goes, and the recipe parts of the picker and the ingredient
@@ -91,7 +89,8 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
   - else (more than one, or only deleted foods): the popup of a search scan, to choose one.
 - **A scan in a food form with data** opens a popup:
   - **Fill this food from it:** attach the barcode, and fill the form from Open Food Facts;
-  - each food that has the barcode: drop this form and open that food;
+  - each food that has the barcode: drop this form and open that food (from a meal: the food
+    goes into the meal);
   - **Ignore:** drop the barcode; nothing changes.
 
 ### Deleted records
@@ -104,6 +103,12 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 - **The editor** of a deleted food offers **Undelete**, with two taps.
 - **A quick button** shows its own label, also when its food is deleted. The meal that it opens
   shows "(deleted) water".
+
+## Parked (to discuss)
+
+- **Units in the food form**: how to show, edit, add, delete and undelete them. A draft: the
+  live units as rows (name and size, editable, × to delete); then **＋ Add a unit**; then the
+  deleted units, one button each ("(deleted) slice · 30 g"), with a second tap to undelete.
 
 ## Screens
 

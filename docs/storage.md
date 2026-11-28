@@ -115,7 +115,7 @@ QuickButton:
   field (a patch: older records do not have it). Removing a nutrient is not compatible: a new
   minor, and a move (`convert.md`).
 - **Goals:** a nutrient in `at_least` and `at_most` is a range, with `at_least ≤ at_most`.
-  There are no past goals: a past day shows the current ones.
+  There are no past goals: the goals apply to every day, past days too.
 - **Indexes:** `foods.barcodes` and `meals.consumed_at`.
 
 ## Local changes
@@ -169,9 +169,6 @@ of a range. Thus, each reference in it resolves.
 - **A read checks its snapshot** with the checks of `apply` steps 2 and 3, as import does.
   Only the snapshot: the library and the meals of the range. If a check fails:
   `damaged`. Thus, the callers get only valid data.
-- Values from a snapshot (the units of each food, the food table, totals) are functions in
-  `src/core`, calculated once for each snapshot (cached by it). The store gives only the
-  records.
 
 ## Start and failures
 
@@ -204,9 +201,8 @@ Calls wait for the start.
   check. Export, import and reset still work.
 - **On an older database**, export opens it at its own version and gives each store as
   stored, with that version. That export is the start of the move. Import first checks all
-  records. Only then does it delete the database, create it at
-  this version and write the records. Reset deletes the database and creates it with fresh
-  data.
+  records. Only then does it delete the database, create it at this version and write the
+  records. Reset deletes the database and creates it with fresh data.
 
 ## Moving old data
 
@@ -273,8 +269,8 @@ interface Settings { // src/data/settings.ts; never throws
 
 - **A separate database**, `kcal-share`, store `inbox`, keeps the shares. Its writer, the
   service worker, thus does not depend on the schema version of `kcal`.
-- **Writers only add** a record for each share. **The app takes the shares** after the start:
-  one transaction reads all records and clears the store.
+- **Writers only add** a record for each share. **`take`** reads all records and clears the
+  store, in one transaction.
 - The inbox (`src/data/inbox.ts`) is the only user of `kcal-share` in the app:
   `take(): Promise<Result<Share[]>>`.
 
