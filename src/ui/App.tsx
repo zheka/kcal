@@ -4,14 +4,14 @@ import { DayNav, DayScreen } from './DayScreen';
 import { FoodScreen } from './FoodForm';
 import { GoalsScreen } from './GoalsScreen';
 import { LibraryScreen } from './LibraryScreen';
+import { MealScreen } from './MealComposer';
 import { CloseIcon, MenuIcon } from './icons';
 import { MenuScreen } from './MenuScreen';
 import { ProblemScreen } from './ProblemScreen';
-import { ReadFailed } from './ReadFailed';
 import { SettingsScreen } from './SettingsScreen';
 import { goBack, navigate, paths, route, today, type Screen } from './router';
-import { fatal, isAppFailure } from './shell';
-import { useSnapshot, useStore } from './snapshot';
+import { fatal } from './shell';
+import { useStore } from './snapshot';
 
 interface View {
   title: string;
@@ -38,11 +38,11 @@ function viewOf(screen: Screen, path: string): View {
     case 'day':
       return dayView(screen.date);
     case 'new-meal':
-      return { title: 'New meal', body: <NotPorted /> };
+      return { title: 'New meal', body: <MealScreen path={path} route={screen} /> };
     case 'meal':
-      return { title: 'Meal', body: <NotPorted /> };
+      return { title: 'Meal', body: <MealScreen path={path} route={screen} /> };
     case 'meal-again':
-      return { title: 'Eat again', body: <NotPorted /> };
+      return { title: 'Eat again', body: <MealScreen path={path} route={screen} /> };
     case 'library':
       return { title: 'Library', body: <LibraryScreen /> };
     case 'new-food':
@@ -58,18 +58,6 @@ function viewOf(screen: Screen, path: string): View {
     case 'not-found':
       return { title: 'Not found', body: <p class="empty">Nothing here.</p> };
   }
-}
-
-const NO_MEALS = { ids: [] };
-
-/**
- * A screen of 0.2 that is not on the 0.3 store yet (docs/ui-0.3.md, Order of work). It reads
- * as a screen does, so the failures show as they will.
- */
-function NotPorted() {
-  const { failure, reload } = useSnapshot(NO_MEALS);
-  if (failure && !isAppFailure(failure)) return <ReadFailed failure={failure} reload={reload} />;
-  return <p class="empty">Not ported yet.</p>;
 }
 
 /** The shell: the screen of the route, or the full screen of a failure for the app. */

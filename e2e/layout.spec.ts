@@ -77,13 +77,13 @@ test.describe('meal composer', () => {
   });
 
   test('keeps Save on screen with many ingredients', async ({ seeded: page }) => {
-    await page.goto('#/meal/new');
+    await page.goto('#/new-meal');
     for (const food of [
       'egg',
       'banana',
       'skyr natural',
       'honey',
-      'oat flakes',
+      'oats with honey',
       'coffee',
       'water',
     ]) {
@@ -110,7 +110,7 @@ test.describe('meal composer', () => {
   test('fades the chip row’s edges where there are more chips to swipe to', async ({
     seeded: page,
   }) => {
-    await page.goto('#/meal/new');
+    await page.goto('#/new-meal');
     const chips = page.getByLabel('Foods');
     await expect(chips).toHaveClass(/fade-right/);
     await expect(chips).not.toHaveClass(/fade-left/);
@@ -123,8 +123,8 @@ test.describe('meal composer', () => {
     await expect(chips).not.toHaveClass(/fade-/);
   });
 
-  test('marks a product created for the meal as new, saved with it', async ({ seeded: page }) => {
-    await page.goto('#/meal/new');
+  test('marks a food made for the meal as new, saved with it', async ({ seeded: page }) => {
+    await page.goto('#/new-meal');
     await page.getByLabel('Find food').fill('Pumpkin soup at the café');
     await page.getByRole('button', { name: '＋ create “Pumpkin soup at the café”' }).click();
     await page.getByLabel('kcal', { exact: true }).fill('45');
@@ -138,7 +138,7 @@ test.describe('meal composer', () => {
     await page.getByRole('button', { name: 'Add unit' }).click();
 
     await expectNoHorizontalScroll(page);
-    const badge = page.getByRole('button', { name: 'Edit new product Pumpkin soup at the café' });
+    const badge = page.getByRole('button', { name: 'Edit new food Pumpkin soup at the café' });
     await expectOnScreen(badge);
     await expect(page.getByLabel('Unit of egg')).toContainText('large egg (new)');
     const save = page.getByRole('button', { name: 'Save + 1 new food, 1 new unit' });

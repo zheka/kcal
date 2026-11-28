@@ -344,7 +344,7 @@ select.input.base {
   grid-template-columns: auto 1fr auto 6em auto auto;
 }
 
-.unit-fields.product.new {
+.unit-fields.new {
   grid-template-columns: auto 1fr auto 6em auto;
 }
 
@@ -423,7 +423,7 @@ select.input.base {
   min-width: 0;
 }
 
-/* A food the meal or recipe created, saved with it: tapping opens it. */
+/* A food that the meal made, saved with it: tapping opens it. */
 .new-badge {
   position: relative;
   flex: none;
@@ -501,8 +501,8 @@ select.input.base {
   cursor: pointer;
 }
 
-.chip.recipe {
-  border-color: var(--recipe);
+.chip.deleted {
+  color: var(--muted);
 }
 
 .chip.create {

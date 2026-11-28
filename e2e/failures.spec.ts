@@ -60,7 +60,7 @@ test('a database of a newer version: Update app, and nothing else', async ({ pag
 
 test('damaged data: download it, then delete it, and the app starts again', async ({ page }) => {
   await page.goto('#/');
-  await expect(page.getByText('Not ported yet.')).toBeVisible();
+  await expect(page.getByText('No meals.')).toBeVisible();
   await changeDatabase(page, null, { id: 'bad', name: 5 });
   await page.reload();
 
@@ -79,6 +79,6 @@ test('damaged data: download it, then delete it, and the app starts again', asyn
 
   await page.getByRole('button', { name: 'Delete all data' }).click();
   await page.getByRole('button', { name: 'Tap again to delete all data' }).click();
-  await expect(page.getByText('Not ported yet.')).toBeVisible();
+  await expect(page.getByText('No meals.')).toBeVisible();
   await expect(notice).toBeHidden();
 });

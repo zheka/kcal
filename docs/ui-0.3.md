@@ -1,8 +1,8 @@
 # The 0.3 UI: the port
 
 This document is the plan for the screens on the 0.3 data model ([storage.md](storage.md)).
-Status (2026-11-28): **agreed**. Built: the data layer (step 1, but `inbox.ts`) and the app
-shell (step 2).
+Status (2026-11-28): **agreed**. Built: the data layer (step 1, but `inbox.ts`), the app
+shell (step 2) and the screens (step 3).
 
 **Scope: a plain port.** The screens of today stay, with their behaviour. A screen changes only
 where the 0.3 model makes it change. Each change is minimal first; improvements come after
@@ -31,6 +31,9 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 - **The first read** of a screen shows nothing until it ends (some milliseconds). No spinner.
 - **A form** copies `old` from its snapshot, and keeps the draft in memory
   (`src/ui/drafts.ts`) until Save, or until the form closes. Save sends `apply(old, draft)`.
+- **A new food for a meal** (from the composer's search or scan, or its "new" badge): the
+  food form says **Done** in place of Save. Done does not save: it hands the food back to the
+  meal's draft, which adds a row for it. The meal saves it with the meal, if a row uses it.
 - **One save helper** for all forms: it waits for `apply`, then goes back on `ok`, opens the
   conflict screen on `conflict`, and shows the message on another failure (`storage`,
   `unexpected`: the form keeps its draft).

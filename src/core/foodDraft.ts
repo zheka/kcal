@@ -39,6 +39,8 @@ export interface FoodDraft {
   deleted_at?: number;
   /** A barcode that a search scanned: the form scans it in when it opens. */
   scan?: string;
+  /** The path of the meal that this food is for: Done hands it back to that meal's draft. */
+  meal?: string;
 }
 
 /** The values of a label as a fill gives them: the base and each value per 100 of it. */

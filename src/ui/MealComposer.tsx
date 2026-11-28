@@ -1,151 +1,217 @@
-import { useEffect, useState } from 'preact/hooks';
-import { addUnit, noPending, pendingFor, saveWith, whatsNew } from '../core/pending';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { NUTRIENTS } from '../config';
-import { newId, pickIngredient } from '../core/foods';
 import { formatNutrient } from '../core/format';
-import { goalsOn } from '../core/goals';
-import { consumedAtFor, defaultMealMinute } from '../core/meals';
-import { dayNutrients, ingredientsNutrients } from '../core/nutrition';
-import { isValidLocalMinute, localMinuteOf } from '../core/time';
-import type { AppData, Ingredient, Meal } from '../core/types';
-import type { FoodTable } from '../core/nutrition';
-import type { Store } from '../state/store';
+import {
+  addUnit,
+  deleteMeal,
+  draftTable,
+  isMealDraft,
+  isNewFood,
+  mealDraft,
+  mergedDraft,
+  newMealDraft,
+  newUnits,
+  readMeal,
+  saveLabel,
+  takePicked,
+  whatsNew,
+  type MealDraft,
+} from '../core/mealDraft';
+import { defaultMealMinute } from '../core/meals';
+import { dayTotals, ingredientsTotals, mealDate } from '../core/nutrition';
+import { addDays, isValidLocalMinute, startOfDate } from '../core/time';
+import type { Meal, Snapshot } from '../core/types';
+import type { MealQuery } from '../data/store';
 import { ConfirmButton } from './ConfirmButton';
 import { DayChart } from './DayChart';
 import { dayPath } from './DayScreen';
-import { dropDraft, keepDraft, loadDraft, requestProduct } from './drafts';
-import { ingredientRow, IngredientsEditor, readIngredients } from './IngredientsEditor';
-import { reopen, saveLabel, usePendingView, type PendingDraft } from './pendingDraft';
-import { goBack, navigate, replaceRoute, today } from './router';
+import { dropDraft, loadDraft, startFood, type MealStart } from './drafts';
+import { useFormDraft } from './formDraft';
+import { IngredientsEditor } from './IngredientsEditor';
+import { ReadFailed } from './ReadFailed';
+import { goBack, paths, replaceRoute, today } from './router';
+import { useSave } from './save';
+import { isAppFailure } from './shell';
+import { useSnapshot, useStore } from './snapshot';
 
-interface Props {
-  store: Store;
-  /** null for a new meal. */
-  id: string | null;
-  /** New meal: the day it is for (default today). */
-  date?: string;
-  /** New meal: copy the ingredients of this meal (Eat again). */
-  copyOf?: string;
-  /** New meal: start with this ingredient (a quick button's). */
-  start?: Ingredient;
-  draftKey: string;
+/** The days of meals that the composer reads: recent foods and their last amounts. */
+const RECENT_DAYS = 30;
+
+/** The routes of the composer (docs/ui-0.3.md, Routes). */
+export type MealRoute =
+  | { kind: 'new-meal'; date?: string }
+  | { kind: 'meal'; id: string }
+  | { kind: 'meal-again'; id: string };
+
+const isLive = (meal: Meal | undefined): meal is Meal =>
+  meal !== undefined && meal.deleted_at === undefined;
+
+/**
+ * The meal composer (docs/ui-0.3.md, How a screen gets its data): it reads the last 30 days
+ * and its meal by id, and from the start of the meal's day if that is earlier. A meal that is
+ * not stored (or is deleted) is gone: nothing to save.
+ */
+export function MealScreen({ path, route }: { path: string; route: MealRoute }) {
+  const id = route.kind === 'new-meal' ? undefined : route.id;
+  const startDay = route.kind === 'new-meal' ? (route.date ?? today.value) : today.value;
+  /** The day of the meal as the draft has it, once the composer shows it. */
+  const [day, setDay] = useState<string>();
+  const query = useMemo((): MealQuery => {
+    const since = Math.min(
+      startOfDate(addDays(today.value, -RECENT_DAYS)),
+      startOfDate(startDay),
+      day === undefined ? Infinity : startOfDate(day),
+    );
+    return id === undefined ? { since } : { since, ids: [id] };
+  }, [id, startDay, day]);
+  const { snapshot, failure, reload } = useSnapshot(query);
+  if (failure && !isAppFailure(failure)) return <ReadFailed failure={failure} reload={reload} />;
+  if (!snapshot) return null;
+
+  const source = id === undefined ? undefined : snapshot.meals.find((m) => m.id === id);
+  const gone =
+    (route.kind === 'meal' && !isLive(source)) ||
+    (route.kind === 'meal-again' && !isLive(source) && !isMealDraft(loadDraft(path)));
+  if (gone) return <p class="empty">This meal is gone.</p>;
+  return (
+    <MealComposer
+      path={path}
+      route={route}
+      startDay={startDay}
+      source={source}
+      snapshot={snapshot}
+      query={query}
+      reload={reload}
+      onDay={setDay}
+    />
+  );
 }
 
-interface Draft extends PendingDraft {
-  /** The local minute, as in the datetime-local input. */
-  minute: string;
-}
+/** A draft that the composer can show as it is: not one with picked foods to add. */
+const isOwnDraft = (kept: unknown) => isMealDraft(kept) && !kept.picked?.length;
 
 /**
  * Where a meal is put together: foods and amounts, while the day chart shows what was taken
- * (faded), this meal (bright) and what remains. Saving logs the meal.
+ * (faded), this meal (bright) and the goals. Save logs the meal, with the foods that it made.
  */
-export function MealComposer({ store, id, date, copyOf, start, draftKey }: Props) {
-  const data = store.data.value;
-  const existing = id === null ? undefined : data.meals.find((m) => m.id === id);
-
-  const [draft, setDraft] = useState<Draft>(() =>
-    reopen(
-      loadDraft<Draft>(draftKey) ??
-        initialDraft(data, store.foods.value, existing, { date, copyOf, start }),
-      data,
-    ),
+function MealComposer({
+  path,
+  route,
+  startDay,
+  source,
+  snapshot,
+  query,
+  reload,
+  onDay,
+}: {
+  path: string;
+  route: MealRoute;
+  startDay: string;
+  /** The stored meal: the one edited, or the one to eat again. */
+  source: Meal | undefined;
+  snapshot: Snapshot;
+  query: MealQuery;
+  reload: () => void;
+  onDay: (day: string) => void;
+}) {
+  const store = useStore();
+  const [draft, setDraft] = useFormDraft<MealDraft>(
+    path,
+    (kept) => {
+      if (isMealDraft(kept)) {
+        // Back from the food form: a row for each food that it chose.
+        return takePicked(kept, snapshot.meals, draftTable(snapshot.foods, kept));
+      }
+      const now = new Date();
+      if (route.kind === 'meal' && source) return mealDraft(source);
+      if (route.kind === 'meal-again' && source) {
+        const minute = defaultMealMinute(snapshot.meals, today.value, now);
+        return newMealDraft(store.newId(), minute, source.ingredients);
+      }
+      const start = kept as MealStart | undefined;
+      const minute = defaultMealMinute(snapshot.meals, startDay, now);
+      return newMealDraft(store.newId(), minute, start?.ingredients ?? []);
+    },
+    isOwnDraft,
   );
-  // The foods as this meal sees them: with the ones it created or changed, not saved yet.
-  const { data: view, foods } = usePendingView(store, draft.pending);
-  useEffect(() => keepDraft(draftKey, draft), [draftKey, draft]);
   const [submitted, setSubmitted] = useState(false);
-  const [saveError, setSaveError] = useState('');
+  const table = useMemo(() => draftTable(snapshot.foods, draft), [snapshot.foods, draft]);
 
-  if (id !== null && !existing) return <p class="empty">This meal does not exist.</p>;
-
-  const { ingredients, invalid } = readIngredients(draft.rows);
-  const pendingChange = pendingFor(draft.pending, data, draft.rows);
-  const timeValid = isValidLocalMinute(draft.minute);
-  const day = timeValid
+  const day = isValidLocalMinute(draft.minute)
     ? draft.minute.slice(0, 10)
-    : existing
-      ? localMinuteOf(existing.consumedAt).slice(0, 10)
-      : (date ?? today.value);
-  const others = data.meals.filter((m) => m.id !== id);
-  const meal = ingredientsNutrients(foods, ingredients);
-  const errors = {
-    time: timeValid ? '' : 'Set the date and time',
-    ingredients: draft.rows.length === 0 ? 'Add food' : invalid.size > 0 ? 'Check the amounts' : '',
-  };
-  const valid = !errors.time && !errors.ingredients;
+    : draft.old
+      ? mealDate(draft.old)
+      : startDay;
+  useEffect(() => onDay(day), [day, onDay]);
 
-  function leave() {
-    dropDraft(draftKey);
-    goBack(dayPath(day));
-  }
+  const { save, busy, message, notice } = useSave({
+    query,
+    onSaved() {
+      dropDraft(path);
+      goBack(dayPath(day));
+    },
+    onMerge(theirs, merged) {
+      setDraft((d) => mergedDraft(d, merged, theirs));
+      setSubmitted(false);
+      reload();
+    },
+  });
+  if (notice) return notice;
 
-  function save() {
-    setSubmitted(true);
-    if (!valid) return;
-    const saved: Meal = {
-      consumedAt: consumedAtFor(draft.minute, existing, new Date()),
-      id: existing?.id ?? newId(),
-      ingredients,
-    };
-    try {
-      // The meal and the foods it created or changed, all or nothing.
-      store.apply(saveWith(draft.pending, data, ingredients, { meals: [saved] }));
-    } catch (err) {
-      setSaveError((err as Error).message);
-      return;
-    }
-    leave();
-  }
-
-  const show = (error: string) => submitted && error && <p class="error">{error}</p>;
-  const summary = NUTRIENTS.filter((n) => n !== 'water' || meal.water > 0)
+  const check = readMeal(draft, new Date());
+  const errors = submitted ? check.errors : new Map<string, string>();
+  const others = snapshot.meals.filter((m) => m.id !== draft.id);
+  const meal = ingredientsTotals(table, check.ingredients);
+  const summary = NUTRIENTS.filter((n) => n !== 'water_ml' || meal.water_ml > 0)
     .map((n) => formatNutrient(meal[n], n))
     .join(' · ');
+  const isStored = draft.old !== undefined;
+
+  function submit() {
+    setSubmitted(true);
+    if (check.save) save(check.save.old, check.save.next);
+  }
+
+  const show = (key: string) => {
+    const error = errors.get(key);
+    return error && <p class="error">{error}</p>;
+  };
 
   return (
     <form
       class="form composer"
       onSubmit={(e) => {
         e.preventDefault();
-        save();
+        submit();
       }}
     >
       <div class="composer-chart">
-        <DayChart
-          goals={goalsOn(data.goals, day)}
-          taken={dayNutrients(foods, others, day)}
-          meal={meal}
-        />
+        <DayChart goals={snapshot.goals} taken={dayTotals(table, others, day)} meal={meal} />
         <p class="meal-summary">This meal: {summary}</p>
       </div>
 
       <section class="section">
         <IngredientsEditor
-          data={view}
-          foods={foods}
-          news={whatsNew(pendingChange, data)}
+          foods={table}
+          meals={snapshot.meals}
           rows={draft.rows}
           onChange={(rows) => setDraft((d) => ({ ...d, rows }))}
-          onCreateFood={(name) => {
-            requestProduct({ data: view });
-            navigate(`/product/new?${new URLSearchParams({ name, add: '1' }).toString()}`);
+          isNew={(id) => isNewFood(draft, id)}
+          newUnits={newUnits(draft)}
+          onCreateFood={(name) => startFood({ name, meal: path })}
+          onCreateFromBarcode={(barcode) => startFood({ barcode, meal: path })}
+          onOpenNew={(id) => {
+            const food = draft.foods.find((f) => f.id === id);
+            if (food) startFood({ food, meal: path });
           }}
-          onCreateFromBarcode={(barcode) => {
-            requestProduct({ data: view, barcode });
-            navigate('/product/new?add=1');
+          onAddUnit={(id, unit) => {
+            const food = table.get(id);
+            if (food) setDraft((d) => addUnit(d, food.food, unit));
           }}
-          onOpenNew={(foodId) => {
-            const product = view.products.find((p) => p.id === foodId);
-            requestProduct({ data: view, ...(product && { product }) });
-            navigate('/product/new?add=1&edit=1');
-          }}
-          onAddUnit={(foodId, unit) =>
-            setDraft((d) => ({ ...d, pending: addUnit(d.pending, data, foodId, unit) }))
-          }
-          showErrors={submitted}
+          newId={() => store.newId()}
+          errors={errors}
         />
-        {show(errors.ingredients)}
+        {show('ingredients')}
       </section>
 
       <label class="field">
@@ -155,25 +221,28 @@ export function MealComposer({ store, id, date, copyOf, start, draftKey }: Props
           type="datetime-local"
           aria-label="Consumed at"
           value={draft.minute}
-          onInput={(e) => setDraft({ ...draft, minute: e.currentTarget.value })}
+          onInput={(e) => {
+            const minute = e.currentTarget.value;
+            setDraft((d) => ({ ...d, minute }));
+          }}
         />
-        {show(errors.time)}
+        {show('time')}
       </label>
 
-      {saveError && <p class="error">Could not save: {saveError}</p>}
+      {message && <p class="error">{message}</p>}
 
       <div class="actions action-bar">
-        <button type="submit" class="button primary">
-          {saveLabel(pendingChange, data)}
+        <button type="submit" class="button primary" disabled={busy}>
+          {saveLabel(whatsNew(draft, check.ingredients))}
         </button>
-        {existing && (
+        {isStored && (
           <>
             <button
               type="button"
               class="button"
               onClick={() => {
-                dropDraft(draftKey);
-                replaceRoute(`/meal/new?from=${existing.id}`);
+                dropDraft(path);
+                replaceRoute(paths.mealAgain(draft.id));
               }}
             >
               Eat again
@@ -183,13 +252,8 @@ export function MealComposer({ store, id, date, copyOf, start, draftKey }: Props
               label="Delete"
               confirmLabel="Tap again to delete"
               onConfirm={() => {
-                try {
-                  store.deleteMeal(existing.id);
-                } catch (err) {
-                  setSaveError((err as Error).message);
-                  return;
-                }
-                leave();
+                const del = deleteMeal(draft, Date.now());
+                if (del) save(del.old, del.next);
               }}
             />
           </>
@@ -197,40 +261,4 @@ export function MealComposer({ store, id, date, copyOf, start, draftKey }: Props
       </div>
     </form>
   );
-}
-
-function initialDraft(
-  data: AppData,
-  foods: FoodTable,
-  existing: Meal | undefined,
-  {
-    date,
-    copyOf,
-    start,
-  }: { date?: string | undefined; copyOf?: string | undefined; start?: Ingredient | undefined },
-): Draft {
-  if (existing) {
-    return {
-      minute: localMinuteOf(existing.consumedAt),
-      pending: noPending,
-      rows: existing.ingredients.map(ingredientRow),
-    };
-  }
-  const now = new Date();
-  // Eat again: the same foods, now.
-  const source = copyOf ? data.meals.find((m) => m.id === copyOf) : undefined;
-  // A quick button's food, as it says; if the food lost that unit meanwhile, as when picked.
-  const startFood = start ? foods.get(start.food) : undefined;
-  const first =
-    start && startFood
-      ? startFood.units.some((u) => u.id === start.unit)
-        ? start
-        : pickIngredient(data, startFood)
-      : undefined;
-  const rows = source ? source.ingredients.map(ingredientRow) : first ? [ingredientRow(first)] : [];
-  return {
-    minute: defaultMealMinute(data.meals, source ? today.value : (date ?? today.value), now),
-    pending: noPending,
-    rows,
-  };
 }

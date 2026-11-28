@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import { loadDraft, keepDraft } from './drafts';
 
 /**
@@ -16,6 +16,7 @@ export function useFormDraft<D>(
     const kept = loadDraft<unknown>(key);
     return isOwn(kept) ? (kept as D) : start(kept);
   });
-  useEffect(() => keepDraft(key, draft), [key, draft]);
+  // At once after each render: a tap that opens another screen finds the draft kept.
+  useLayoutEffect(() => keepDraft(key, draft), [key, draft]);
   return [draft, setDraft];
 }

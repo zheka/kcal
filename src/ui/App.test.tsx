@@ -54,10 +54,10 @@ const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('butto
 const title = () => screen.getByRole('heading', { level: 1 }).textContent;
 
 describe('routes', () => {
-  it('shows the screen of the route: each 0.2 screen is not ported yet', async () => {
+  it('shows the screen of the route', async () => {
     start(storeWith(), '/meal/m1');
     expect(title()).toBe('Meal');
-    expect(await screen.findByText('Not ported yet.')).toBeTruthy();
+    expect(await screen.findByText('This meal is gone.')).toBeTruthy();
   });
 
   it('shows the menu, and opens a screen from it', () => {
