@@ -389,6 +389,31 @@ describe('read', () => {
     expect(await ids({ since: 30, until: 10 })).toEqual([]);
   });
 
+  it('adds the meals with the ids, on any day, each once, in the same order', async () => {
+    const { ids } = await withMeals();
+    expect(await ids({ since: 20, until: 30, ids: ['m:d', 'm:c'] })).toEqual([
+      'm:c',
+      'm:a',
+      'm:b',
+      'm:d',
+    ]);
+    // In the range too, or named twice: once.
+    expect(await ids({ since: 20, ids: ['m:b', 'm:b'] })).toEqual(['m:a', 'm:b', 'm:d']);
+    // Only by id: an empty range.
+    expect(await ids({ since: 0, until: 0, ids: ['m:b'] })).toEqual(['m:b']);
+    // An id that is not stored is not in the snapshot.
+    expect(await ids({ since: 0, until: 0, ids: ['m:x', 'm:c'] })).toEqual(['m:c']);
+  });
+
+  it('gives a deleted meal by id, as stored', async () => {
+    const store = await withData();
+    const m = meal('m:50', 50, [ing(water, 100)]);
+    value(await store.apply({}, { meals: [m] }));
+    const gone = { ...m, deleted_at: 60 };
+    value(await store.apply({ meals: [m] }, { meals: [gone] }));
+    expect(value(await store.read({ since: 0, until: 1, ids: ['m:50'] })).meals).toEqual([gone]);
+  });
+
   it('gives the whole library with each range, deleted records too', async () => {
     const store = await withData();
     const gone = { ...bread, deleted_at: 1 };
@@ -411,6 +436,20 @@ describe('read', () => {
     });
   });
 
+  it('gives invalid for an id that is not a non-empty string, and for ids that are not a list', async () => {
+    const store = windowAt();
+    expect(await store.read({ ids: ['m:1', '', 7 as never] })).toEqual({
+      ok: false,
+      reason: 'invalid',
+      problems: ['ids[1]: must be a non-empty string', 'ids[2]: must be a non-empty string'],
+    });
+    expect(await store.read({ ids: 'm:1' as never })).toEqual({
+      ok: false,
+      reason: 'invalid',
+      problems: ['ids: must be a list'],
+    });
+  });
+
   it('gives damaged for a record that fails the check, and for a reference that does not resolve', async () => {
     const store = await withData();
     await rawPut('foods', { ...egg, units: 'none' });
@@ -421,6 +460,8 @@ describe('read', () => {
     expect(await store.read({})).toEqual({ ok: false, reason: 'damaged' });
     // Only the snapshot is checked: the bad meal is not in this range.
     value(await store.read({ since: 6 }));
+    // A meal by id is in the snapshot: it is checked too.
+    expect(await store.read({ since: 6, ids: ['m:9'] })).toEqual({ ok: false, reason: 'damaged' });
   });
 
   it('gives damaged when goals or preferences are not stored', async () => {

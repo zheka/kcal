@@ -1,5 +1,5 @@
-import { normalizedJson } from '../core/canonical';
-import type { Entities, Food, Ingredient, Snapshot } from '../core/types';
+import { compareCodeUnits, normalizedJson } from '../core/canonical';
+import type { Entities, Food, Ingredient, Meal, Snapshot } from '../core/types';
 import { checkEntities, checkParents, checkUnitsKept } from '../core/validate';
 import { fromDbVersion, isCompatible, parseSemver, toDbVersion, versionTag } from '../core/version';
 
@@ -12,7 +12,8 @@ import { fromDbVersion, isCompatible, parseSemver, toDbVersion, versionTag } fro
 /** The format version of the stored data and of the backup. */
 export const FORMAT_VERSION = '0.3.0';
 
-export type MealRange = { since?: number; until?: number }; // since included, until not
+/** The meals of a read: those of the range (since included, until not), and those with the ids. */
+export type MealQuery = { since?: number; until?: number; ids?: string[] };
 export type Conflicts = { foods?: string[]; meals?: string[]; goals?: true; preferences?: true };
 export type Failure =
   | { ok: false; reason: 'conflict'; conflicts: Conflicts }
@@ -24,7 +25,7 @@ export type StoredRecords = { version: string; stores: Record<string, unknown[]>
 
 export interface Store {
   newId(): string;
-  read(range: MealRange): Promise<Result<Snapshot>>;
+  read(query: MealQuery): Promise<Result<Snapshot>>;
   apply(old: Entities, next: Entities): Promise<Result>;
   importAll(all: Snapshot): Promise<Result>;
   exportAll(): Promise<Result<StoredRecords>>;
@@ -176,6 +177,24 @@ function checkOld(old: unknown, next: Entities): string[] {
   return problems;
 }
 
+/** That the query's times are times, and its ids non-empty strings. */
+function checkQuery(query: MealQuery): string[] {
+  const problems = (['since', 'until'] as const)
+    .filter((k) => query[k] !== undefined && !Number.isSafeInteger(query[k]))
+    .map((k) => `${k}: must be a time (an integer of milliseconds)`);
+  const { ids } = query as { ids?: unknown };
+  if (ids === undefined) return problems;
+  if (!Array.isArray(ids)) return [...problems, 'ids: must be a list'];
+  ids.forEach((id: unknown, i) => {
+    if (typeof id !== 'string' || id === '') problems.push(`ids[${i}]: must be a non-empty string`);
+  });
+  return problems;
+}
+
+/** Meals in consumed_at order, then id: the order of a snapshot. */
+const byTimeThenId = (a: Meal, b: Meal) =>
+  a.consumed_at - b.consumed_at || compareCodeUnits(a.id, b.id);
+
 /** The checks of a whole snapshot (read, import): shapes, then references. */
 function checkSnapshot(data: unknown, where: string): string[] {
   if (!isRecord(data)) return [`${where}: must be an object`];
@@ -315,17 +334,16 @@ export function createStore(options: StoreOptions = {}): Store {
   return {
     newId,
 
-    read: (range) =>
+    read: (query) =>
       guarded(async () => {
-        const { since, until } = range;
-        const problems = (['since', 'until'] as const)
-          .filter((k) => range[k] !== undefined && !Number.isSafeInteger(range[k]))
-          .map((k) => `${k}: must be a time (an integer of milliseconds)`);
+        const problems = checkQuery(query);
         if (problems.length > 0) return failure.invalid(problems);
         const s = await current();
         if (s.kind === 'failed') return s.failure;
         if (s.kind === 'older') return failure.damaged;
 
+        const { since, until } = query;
+        const ids = [...new Set(query.ids ?? [])];
         const empty = since !== undefined && until !== undefined && since >= until;
         const keys = empty
           ? undefined
@@ -337,16 +355,30 @@ export function createStore(options: StoreOptions = {}): Store {
                 ? IDBKeyRange.upperBound(until, true)
                 : undefined;
         const data = await inTransaction(s.db, 'readonly', async (tx) => {
-          const [foods, goals, preferences, meals] = await Promise.all([
+          const meals = tx.objectStore('meals');
+          const [foods, goals, preferences, inRange, named] = await Promise.all([
             done(tx.objectStore('foods').getAll()),
             done(tx.objectStore('goals').get(ONE)),
             done(tx.objectStore('preferences').get(ONE)),
-            empty ? [] : done(tx.objectStore('meals').index('consumed_at').getAll(keys)),
+            empty ? [] : done<Meal[]>(meals.index('consumed_at').getAll(keys)),
+            Promise.all(ids.map((id) => done<Meal | undefined>(meals.get(id)))),
           ]);
-          return { foods, goals, preferences, meals };
+          // The index gives the range in consumed_at order, then id. A meal by id that is not
+          // in the range is added; then the order is made again.
+          const inRangeIds = new Set(inRange.map((m) => m.id));
+          const added = named.filter((m): m is Meal => m !== undefined && !inRangeIds.has(m.id));
+          return {
+            foods,
+            goals,
+            preferences,
+            meals: [...inRange, ...added],
+            sort: added.length > 0,
+          };
         });
-        if (checkSnapshot(data, 'snapshot').length > 0) return failure.damaged;
-        return { ok: true, value: data as Snapshot };
+        const { sort, ...snapshot } = data;
+        if (checkSnapshot(snapshot, 'snapshot').length > 0) return failure.damaged;
+        if (sort) snapshot.meals.sort(byTimeThenId);
+        return { ok: true, value: snapshot as Snapshot };
       }),
 
     apply: (old, next) =>
