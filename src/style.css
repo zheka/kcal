@@ -273,6 +273,24 @@ select.input.base {
   font-weight: 600;
 }
 
+.goal-grid {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  align-items: start;
+  gap: 8px 12px;
+}
+
+.goal-name {
+  align-self: center;
+}
+
+.goal-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
 .nutrient-grid,
 .yield {
   display: grid;
@@ -735,30 +753,6 @@ select.input.base {
 
 .meal-totals {
   flex: 1;
-}
-
-/* Rows like the Library's: when, then the targets. */
-.goal-history {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.goal-history li {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 4px;
-  border-bottom: 1px solid var(--line);
-}
-
-.goal-history-from {
-  font-weight: 600;
-}
-
-.goal-history-targets {
-  color: var(--muted);
-  font-size: 0.875rem;
 }
 
 /* Day chart: taken (faded), this meal (bright); a line at the minimum and one at the maximum */

@@ -98,7 +98,7 @@ describe('routes', () => {
     start(storeWith({ read }), '/goals');
     expect(await screen.findByText('Could not read the data: a bug')).toBeTruthy();
     click('Try again');
-    expect(await screen.findByText('Not ported yet.')).toBeTruthy();
+    expect(await screen.findByLabelText('kcal, at most')).toBeTruthy();
     expect(read).toHaveBeenCalledTimes(2);
     expect(fatal.value).toBeUndefined();
   });

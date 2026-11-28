@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import { dropDraft } from './drafts';
 import { DayNav, DayScreen } from './DayScreen';
+import { GoalsScreen } from './GoalsScreen';
 import { CloseIcon, MenuIcon } from './icons';
 import { MenuScreen } from './MenuScreen';
 import { ProblemScreen } from './ProblemScreen';
@@ -27,7 +28,7 @@ function dayView(date: string): View {
   };
 }
 
-function viewOf(screen: Screen): View {
+function viewOf(screen: Screen, path: string): View {
   switch (screen.kind) {
     case 'today':
       return dayView(today.value);
@@ -46,7 +47,7 @@ function viewOf(screen: Screen): View {
     case 'food':
       return { title: 'Food', body: <NotPorted /> };
     case 'goals':
-      return { title: 'Goals', body: <NotPorted /> };
+      return { title: 'Goals', body: <GoalsScreen path={path} /> };
     case 'settings':
       return { title: 'Settings', body: <NotPorted /> };
     case 'menu':
@@ -75,7 +76,7 @@ export function App() {
   if (failure) return <ProblemScreen failure={failure} store={store} />;
 
   const { path, screen } = route.value;
-  const { title, body, root, header } = viewOf(screen);
+  const { title, body, root, header } = viewOf(screen, path);
   return (
     <div class="app">
       <header class="topbar">
