@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { foodsByName, foodsByRecency, foodsWithBarcode, matchFoods, pickIngredient } from './foods';
+import {
+  foodsByName,
+  foodsByRecency,
+  foodsWithBarcode,
+  matchFoods,
+  pickIngredient,
+  scanMatch,
+} from './foods';
 import { buildFoodTable } from './nutrition';
 import { bread, egg, food, ing, meal, unit, water } from './testData';
 
@@ -83,5 +90,15 @@ describe('barcodes', () => {
   it('find each food that has one, live first', () => {
     expect(names(foodsWithBarcode(table, '4006040007017'))).toEqual(['bread', '(deleted) granola']);
     expect(foodsWithBarcode(table, '1')).toEqual([]);
+  });
+
+  it('give what a scan does: a new food, the one live food, or a choice', () => {
+    expect(scanMatch(table, '1')).toEqual({ kind: 'none' });
+    const one = buildFoodTable([bread]);
+    expect(scanMatch(one, '4006040007017')).toEqual({ kind: 'one', food: one.get(bread.id) });
+    const deletedOnly = buildFoodTable([granola]);
+    expect(scanMatch(deletedOnly, '4006040007017').kind).toBe('choose');
+    const both = scanMatch(table, '4006040007017');
+    expect(both.kind === 'choose' && names(both.foods)).toEqual(['bread', '(deleted) granola']);
   });
 });

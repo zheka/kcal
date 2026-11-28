@@ -69,3 +69,15 @@ export function matchFoods(foods: readonly FoodEntry[], text: string): FoodEntry
 export function foodsWithBarcode(table: FoodTable, barcode: string): FoodEntry[] {
   return liveFirst([...table.values()].filter((f) => f.food.barcodes.includes(barcode)));
 }
+
+/** What a scan in a search finds (docs/ui-0.3.md, Scans). */
+export type ScanMatch =
+  { kind: 'none' } | { kind: 'one'; food: FoodEntry } | { kind: 'choose'; foods: FoodEntry[] };
+
+/** No food: a new one; one live food: that one; else (more, or only deleted ones): a choice. */
+export function scanMatch(table: FoodTable, barcode: string): ScanMatch {
+  const foods = foodsWithBarcode(table, barcode);
+  if (foods.length === 0) return { kind: 'none' };
+  if (foods.length === 1 && !foods[0]!.deleted) return { kind: 'one', food: foods[0]! };
+  return { kind: 'choose', foods };
+}
