@@ -1,13 +1,11 @@
 import type { Base } from '../config';
-import { shownName } from '../core/nutrition';
+import { DELETED, UNNAMED_UNIT } from '../core/nutrition';
 import type { UnitDraft } from '../core/foodDraft';
 import { CloseIcon } from './icons';
 
 interface Props {
   /** The base of the food, as the g | ml switch gives it: the rows show it as text. */
   base: Base;
-  /** For a unit without a name: the pickers show the food's name. */
-  foodName: string;
   /** The units of the draft, in their order, live and deleted. */
   units: readonly UnitDraft[];
   /** A changed unit (name or size). */
@@ -25,16 +23,7 @@ interface Props {
  * The units of a food (docs/ui-0.3.md, The food form): a row for each live unit, `1 [name] =
  * [size] g ×`, then ＋ Add unit, then each deleted unit as a line of text.
  */
-export function UnitsEditor({
-  base,
-  foodName,
-  units,
-  onChange,
-  onAdd,
-  onRemove,
-  errors,
-  warnings,
-}: Props) {
+export function UnitsEditor({ base, units, onChange, onAdd, onRemove, errors, warnings }: Props) {
   const live = units.filter((u) => u.deleted_at === undefined);
   const deleted = units.filter((u) => u.deleted_at !== undefined);
   return (
@@ -49,7 +38,7 @@ export function UnitsEditor({
               <input
                 class="input"
                 aria-label="Unit name"
-                placeholder="slice"
+                placeholder={UNNAMED_UNIT}
                 value={unit.name}
                 onInput={(e) => onChange({ ...unit, name: e.currentTarget.value })}
               />
@@ -81,7 +70,8 @@ export function UnitsEditor({
       </button>
       {deleted.map((unit) => (
         <p class="unit-deleted" key={unit.id}>
-          {shownName(unit.name || foodName, true)} · {unit.sizeText} {base}
+          {DELETED} {unit.name || <span class="unnamed">{UNNAMED_UNIT}</span>} · {unit.sizeText}{' '}
+          {base}
         </p>
       ))}
     </div>

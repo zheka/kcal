@@ -202,6 +202,16 @@ select.input {
   gap: 4px;
 }
 
+/* A unit without a name: the grey piece placeholder. */
+.unnamed,
+select.unnamed {
+  color: var(--muted);
+}
+
+select.input option:not(.unnamed) {
+  color: var(--fg);
+}
+
 .label {
   color: var(--muted);
   font-size: 0.875rem;
@@ -232,12 +242,11 @@ select.input {
 }
 
 legend select.input,
-.basis-line select.input,
 select.input.base {
   width: auto;
 }
 
-/* What the values are per: 100 g, 1 bar… */
+/* What the values are per: 100 g, 30 g… */
 .basis-line {
   display: flex;
   align-items: center;

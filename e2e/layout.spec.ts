@@ -162,7 +162,6 @@ test.describe('forms', () => {
       'Fiber (g)',
       'Water (ml)',
       'Per amount',
-      'Per unit',
     ]) {
       await expectOnScreen(page.getByLabel(label, { exact: true }));
     }

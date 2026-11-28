@@ -98,14 +98,10 @@ describe('a new food', () => {
     expect(loadDraft('/new-food')).toBeUndefined();
   });
 
-  it('changes values typed per a unit to per 100 of the base', async () => {
+  it('changes values typed per another amount of the base to per 100', async () => {
     const store = await newFood();
     type('Name', 'bar');
-    click('＋ Add unit');
-    type('Unit name', 'bar');
-    type('Size of 1 bar', '45');
-    fireEvent.change(input('Per unit'), { target: { value: unitKey() } });
-    expect(input('Per amount').value).toBe('1');
+    type('Per amount', '45');
     type('kcal', '200');
     click('Save');
     await closed();
@@ -144,12 +140,6 @@ describe('a new food', () => {
     expect((await added(store)).name).toBe('Egg');
   });
 });
-
-/** The key of the one unit, from the Per unit options. */
-function unitKey(): string {
-  const options = [...input('Per unit').querySelectorAll('option')].map((o) => o.value);
-  return options.find((v) => v !== '')!;
-}
 
 describe('a stored food', () => {
   it('shows it; g | ml changes no number', async () => {

@@ -3,7 +3,6 @@ import { BASES, NUTRIENT_LABEL, NUTRIENT_UNIT, NUTRIENTS, type Nutrient } from '
 import {
   attachBarcode,
   baseName,
-  basisChoices,
   fillDraft,
   foodDraft,
   isEmptyDraft,
@@ -202,7 +201,6 @@ function FoodForm({
   const check = readDraft(draft, foods);
   const { errors, warnings } = check;
   const base = baseName(draft.isMl);
-  const choices = basisChoices(draft);
   const hint = macroHint(draft);
   const isDeleted = draft.deleted_at !== undefined;
   const isStored = draft.old !== undefined;
@@ -302,24 +300,10 @@ function FoodForm({
             class="input number basis"
             aria-label="Per amount"
             inputMode="decimal"
-            value={draft.basis.amount}
-            onInput={(e) => set({ basis: { ...draft.basis, amount: e.currentTarget.value } })}
+            value={draft.basis}
+            onInput={(e) => set({ basis: e.currentTarget.value })}
           />
-          <select
-            class="input"
-            aria-label="Per unit"
-            value={draft.basis.unit}
-            onChange={(e) => {
-              const unit = e.currentTarget.value;
-              set({ basis: { unit, amount: unit === '' ? '100' : '1' } });
-            }}
-          >
-            {choices.map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+          {base}
         </div>
         {show('basis')}
         <div class="nutrient-grid">
@@ -348,7 +332,6 @@ function FoodForm({
         <legend class="label">Units</legend>
         <UnitsEditor
           base={base}
-          foodName={draft.name}
           units={draft.units}
           onChange={setUnit}
           onAdd={() =>

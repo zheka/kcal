@@ -106,7 +106,7 @@ export function IngredientsEditor({
                 onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), e.currentTarget.blur())}
               />
               <select
-                class="input"
+                class={`input ${food.units.find((u) => u.key === row.unit_key)?.unnamed ? 'unnamed' : ''}`}
                 aria-label={`Unit of ${food.food.name}`}
                 value={row.unit_key}
                 onChange={(e) => {
@@ -120,7 +120,7 @@ export function IngredientsEditor({
                 }}
               >
                 {food.units.map((u) => (
-                  <option key={u.key} value={u.key}>
+                  <option key={u.key} value={u.key} class={u.unnamed ? 'unnamed' : ''}>
                     {u.id !== undefined && newUnits.has(u.id) ? `${u.label} (new)` : u.label}
                   </option>
                 ))}
@@ -206,7 +206,7 @@ function NewUnitForm({
     }
     const live = food.units.filter((u) => u.id !== undefined && !u.deleted);
     const warning = !unitName
-      ? 'No name: it shows as the food’s name'
+      ? ''
       : BASES.some((b) => b === nameKey(unitName))
         ? 'g and ml are the base units: use another name'
         : live.some((u) => nameKey(u.name) === nameKey(unitName))

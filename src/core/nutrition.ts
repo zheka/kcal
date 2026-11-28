@@ -42,6 +42,9 @@ export function shownName(name: string, deleted: boolean): string {
   return deleted ? `${DELETED} ${name}` : name;
 }
 
+/** What the lists show for a unit without a name, in grey (`unnamed`). */
+export const UNNAMED_UNIT = 'piece';
+
 /** The base of a food: `g`, or `ml`. */
 export function baseOf(food: Food): Base {
   return food.label.is_base_in_ml ? 'ml' : 'g';
@@ -56,10 +59,12 @@ export interface UnitOption {
   /** As stored: `g` or `ml` for the base unit. */
   name: string;
   /**
-   * As the selectors show it: `(deleted) slice` if the unit is deleted; the food's name for a
-   * unit without a name.
+   * As the selectors show it: `(deleted) slice` if the unit is deleted; a grey `piece` for a unit
+   * without a name.
    */
   label: string;
+  /** A unit without a name: its label is the placeholder, shown in grey. */
+  unnamed: boolean;
   /** Its size in the base. */
   size: number;
   /** Deleted, or of a deleted food. */
@@ -94,12 +99,13 @@ function foodEntry(food: Food): FoodEntry {
     key: u.id,
     name: u.name,
     // The food's own "(deleted)" is enough: a unit says it only for its own delete.
-    label: shownName(u.name || food.name, u.deleted_at !== undefined),
+    label: shownName(u.name || UNNAMED_UNIT, u.deleted_at !== undefined),
+    unnamed: u.name === '',
     size: u.amount_in_base,
     deleted: deleted || u.deleted_at !== undefined,
   }));
   const units: UnitOption[] = [
-    { id: undefined, key: '', name: base, label: base, size: 1, deleted },
+    { id: undefined, key: '', name: base, label: base, unnamed: false, size: 1, deleted },
     ...named.filter((u) => !u.deleted),
     ...named.filter((u) => u.deleted),
   ];

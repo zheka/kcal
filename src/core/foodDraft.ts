@@ -17,13 +17,6 @@ export interface UnitDraft {
   deleted_at?: number;
 }
 
-/** What the values are typed per: 100 of the base, or an amount of a unit (`1 bar`). */
-export interface Basis {
-  amount: string;
-  /** `""`: the base; else the id of a unit. */
-  unit: string;
-}
-
 export interface FoodDraft {
   kind: 'food-draft';
   /** The food as the form opened it (or as the last merge gave it); none for a new food. */
@@ -32,7 +25,8 @@ export interface FoodDraft {
   name: string;
   isMl: boolean;
   values: Record<Nutrient, string>;
-  basis: Basis;
+  /** The amount of the base that the values are typed per (`100`, or `30`). */
+  basis: string;
   /** In their order, live and deleted. */
   units: UnitDraft[];
   barcodes: string[];
@@ -50,7 +44,7 @@ export interface LabelFill {
   per100: Nutrients;
 }
 
-const BASE_BASIS: Basis = { amount: '100', unit: '' };
+const BASE_BASIS = '100';
 
 const textOf = (n: number | undefined) => (n === undefined ? '' : formatNumber(n, 3));
 
@@ -130,16 +124,13 @@ export function attachBarcode(draft: FoodDraft, code: string): FoodDraft {
   return draft.barcodes.includes(code) ? draft : { ...draft, barcodes: [...draft.barcodes, code] };
 }
 
-/**
- * × on a unit: a stored unit gets `deleted_at` (`now`); a unit that this draft added goes. The
- * values typed per that unit go back to per 100 of the base.
- */
+/** × on a unit: a stored unit gets `deleted_at` (`now`); a unit that this draft added goes. */
 export function removeUnit(draft: FoodDraft, id: string, now: number): FoodDraft {
   const stored = draft.old?.units.some((u) => u.id === id) ?? false;
   const units = stored
     ? draft.units.map((u) => (u.id === id ? { ...u, deleted_at: now } : u))
     : draft.units.filter((u) => u.id !== id);
-  return { ...draft, units, basis: draft.basis.unit === id ? BASE_BASIS : draft.basis };
+  return { ...draft, units };
 }
 
 export const liveUnits = (draft: FoodDraft) =>
@@ -154,20 +145,10 @@ function sizeOf(unit: UnitDraft): number | undefined {
   return size !== undefined && size > 0 ? size : undefined;
 }
 
-/** What the values can be typed per: the base, then each live unit with a size. */
-export function basisChoices(draft: FoodDraft): { key: string; label: string; size: number }[] {
-  const units = liveUnits(draft).flatMap((u) => {
-    const size = sizeOf(u);
-    return size === undefined ? [] : [{ key: u.id, label: cleanText(u.name) || draft.name, size }];
-  });
-  return [{ key: '', label: baseName(draft.isMl), size: 1 }, ...units];
-}
-
-/** How many of the base the values are about (`100`, or 1 bar of 45 g: `45`). */
+/** How many of the base the values are about (`100`, or `30`). */
 function basisSize(draft: FoodDraft): number | undefined {
-  const amount = parseNumber(draft.basis.amount);
-  const unit = basisChoices(draft).find((c) => c.key === draft.basis.unit);
-  return amount === null || amount <= 0 || !unit ? undefined : amount * unit.size;
+  const amount = parseNumber(draft.basis);
+  return amount === null || amount <= 0 ? undefined : amount;
 }
 
 /**
@@ -225,11 +206,13 @@ export function readDraft(draft: FoodDraft, others: readonly Food[]): DraftCheck
     if (u.deleted_at === undefined) {
       const key = `unit.${u.id}`;
       if (size === undefined) errors.set(key, `Add the size in ${base}: more than 0`);
-      if (!unitName) warnings.set(key, 'No name: it shows as the food’s name');
-      else if (BASES.some((b) => nameKey(b) === nameKey(unitName)))
-        warnings.set(key, 'g and ml are the base units: use another name');
-      else if (names.has(nameKey(unitName))) warnings.set(key, 'Another unit has this name');
-      names.add(nameKey(unitName));
+      // An empty name is a unit with no word: no warning.
+      if (unitName) {
+        if (BASES.some((b) => nameKey(b) === nameKey(unitName)))
+          warnings.set(key, 'g and ml are the base units: use another name');
+        else if (names.has(nameKey(unitName))) warnings.set(key, 'Another unit has this name');
+        names.add(nameKey(unitName));
+      }
     }
     units.push({
       id: u.id,

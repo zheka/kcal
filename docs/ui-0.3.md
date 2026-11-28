@@ -109,8 +109,9 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 - **Base:** a `g | ml` switch, with one set of values. The switch changes the label of the
   values, not the numbers: a note says "the values stay as typed". The units change their
   base with it.
-- **Values:** per 100 of the base, or "per [unit ▾]" as today. On save, the form changes them
-  to per 100, rounded to 3 decimals at most.
+- **Values:** per an amount of the base: "Per [100] g". No unit selector: a value per a unit
+  is typed per its size in the base. On save, the form changes them to per 100, rounded to 3
+  decimals at most.
 - **Units:** one row for each live unit, in their order: `1 [name] = [size] g`, and × to
   delete it. Then **＋ Add unit**. Then each deleted unit as a line of text, not editable:
   "(deleted) slice · 30 g".
@@ -118,9 +119,10 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
   - × on a stored unit sets `deleted_at`: the unit goes to the deleted lines. × on a unit that
     this draft added removes it. × works also on a unit that meals use: they show "(deleted)
     slice".
-  - The size must be more than 0: the form does not save without it. An empty name, `g` or
-    `ml` (any case), or a name that repeats among the live units, gets a warning, as other
-    names do.
+  - The size must be more than 0: the form does not save without it. A name `g` or `ml` (any
+    case), or one that repeats among the live units, gets a warning, as other names do.
+  - An empty name is normal (a unit with no word: "1 banana"), with no warning. The lists show
+    it as a grey `piece`, and the name box has `piece` as its placeholder.
 - **Barcodes** show as small links to Open Food Facts (`4006040007017 ↗`), each with × to
   detach it. They come only from a scan (below). Each food form has the scan button.
 - **No recipes:** `RecipeForm` goes, and the recipe parts of the picker and the ingredient
@@ -181,7 +183,6 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 
 - Totals that are not complete (a food without `fiber_g`) show `≥ 12 g`.
 - A better goal chart: the band between minimum and maximum, red over the maximum.
-- Values are typed per 100, or per a unit that the form adds at once (maybe without a name).
 - After a merge, the form highlights the fields that the other window changed.
 - Undelete a unit in the food form (a second tap on its deleted line).
 - A store of Open Food Facts data, by barcode: an added store, so no move.

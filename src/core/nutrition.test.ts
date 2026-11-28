@@ -62,7 +62,7 @@ describe('foods', () => {
       },
     );
     const entry = buildFoodTable([jam]).get(jam.id)!;
-    expect(entry.units.map((u) => u.label)).toEqual(['g', 'tsp', 'jam', '(deleted) jar']);
+    expect(entry.units.map((u) => u.label)).toEqual(['g', 'tsp', 'piece', '(deleted) jar']);
     expect(entry.units.map((u) => u.key)).toEqual(['', 'u:jam:tsp', 'u:jam:', 'u:jam:jar']);
     expect(entry.units[0]!.id).toBeUndefined();
     // a deleted unit still counts

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   attachBarcode,
-  basisChoices,
   fillDraft,
   foodDraft,
   isEmptyDraft,
@@ -33,11 +32,11 @@ describe('the draft of a food', () => {
     }
   });
 
-  it('changes values typed per a unit to per 100 of the base, rounded to 3 decimals', () => {
-    const draft = { ...foodDraft(egg), basis: { amount: '2', unit: 'u:egg:L' } };
+  it('changes values typed per another amount of the base to per 100, rounded to 3 decimals', () => {
+    const draft = { ...foodDraft(egg), basis: '120' };
     const { food } = readDraft(values(draft, { kcal: '172', protein_g: '1', fat_g: '' }), []);
     expect(food!.label.per_100).toEqual({ kcal: 143.333, protein_g: 0.833 });
-    const per30 = { ...foodDraft(egg), basis: { amount: '30', unit: '' } };
+    const per30 = { ...foodDraft(egg), basis: '30' };
     expect(readDraft(values(per30, { kcal: '45' }), []).food!.label.per_100.kcal).toBe(150);
   });
 
@@ -47,7 +46,7 @@ describe('the draft of a food', () => {
       new Map([['values', 'Enter at least one value (0 counts)']]),
     );
     expect(readDraft(values(empty, { kcal: '0' }), []).food!.label.per_100).toEqual({ kcal: 0 });
-    const bad = { ...values(empty, { kcal: 'x', fat_g: '-1' }), basis: { amount: '0', unit: '' } };
+    const bad = { ...values(empty, { kcal: 'x', fat_g: '-1' }), basis: '0' };
     expect(readDraft(bad, []).errors).toEqual(
       new Map([
         ['value.kcal', 'Not a number'],
@@ -83,7 +82,7 @@ describe('units in the draft', () => {
     units: [...draft.units, { id: `u:${name}`, name, sizeText }],
   });
 
-  it('needs a size more than 0; warns about an empty name, g or ml, or one that repeats', () => {
+  it('needs a size more than 0; warns about g or ml, or a name that repeats; an empty name is normal', () => {
     let draft = added(foodDraft(egg), 'M', '0');
     draft = added(draft, 'l', '70');
     draft = added(draft, '', '50');
@@ -95,7 +94,6 @@ describe('units in the draft', () => {
     expect(check.warnings).toEqual(
       new Map([
         ['unit.u:l', 'Another unit has this name'],
-        ['unit.u:', 'No name: it shows as the food’s name'],
         ['unit.u:G', 'g and ml are the base units: use another name'],
         ['unit.u: ml ', 'g and ml are the base units: use another name'],
       ]),
@@ -109,42 +107,30 @@ describe('units in the draft', () => {
   });
 
   it('× deletes a stored unit, and removes one that the draft added', () => {
-    const draft = added({ ...foodDraft(egg), basis: { amount: '1', unit: 'u:egg:L' } }, 'M', '50');
+    const draft = added(foodDraft(egg), 'M', '50');
     const once = removeUnit(draft, 'u:egg:L', 7);
     expect(once.units).toEqual([
       { id: 'u:egg:L', name: 'L', sizeText: '60', deleted_at: 7 },
       { id: 'u:M', name: 'M', sizeText: '50' },
     ]);
-    expect(once.basis).toEqual({ amount: '100', unit: '' });
     expect(removeUnit(once, 'u:M', 8).units).toEqual(once.units.slice(0, 1));
     expect(readDraft(values(once, { kcal: '1' }), []).food!.units[0]).toEqual({
       ...unit('egg', 'L', 60),
       deleted_at: 7,
     });
   });
-
-  it('offers the base and each live unit with a size as the basis', () => {
-    const draft = added(added(removeUnit(foodDraft(bread), 'u:bread:slice', 1), '', '40'), 'x', '');
-    expect(basisChoices(draft)).toEqual([
-      { key: '', label: 'g', size: 1 },
-      { key: 'u:', label: 'bread', size: 40 },
-    ]);
-  });
 });
 
 describe('a fill from a barcode', () => {
   it('replaces the name, the base and each value; keeps units and barcodes', () => {
-    const draft = attachBarcode(
-      { ...foodDraft(bread), basis: { amount: '1', unit: 'u:bread:slice' } },
-      '1',
-    );
+    const draft = attachBarcode({ ...foodDraft(bread), basis: '30' }, '1');
     const filled = fillDraft(draft, { name: 'Milk', isMl: true, per100: { kcal: 47, fat_g: 1.5 } });
     expect(filled).toEqual({
       ...draft,
       name: 'Milk',
       isMl: true,
       values: { kcal: '47', protein_g: '', fat_g: '1.5', carbs_g: '', fiber_g: '', water_ml: '' },
-      basis: { amount: '100', unit: '' },
+      basis: '100',
     });
     expect(filled.barcodes).toEqual(['4006040007017', '1']);
     expect(attachBarcode(filled, '1')).toBe(filled);
