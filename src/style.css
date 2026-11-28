@@ -1041,7 +1041,28 @@ select.input.base {
   color: #ffffff;
 }
 
-/* A popup above the screen: for events that must not occur (a conflict) */
+/* A full screen over the app: for events that must not occur (a conflict, a failure) */
+.notice-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: max(24px, env(safe-area-inset-top));
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+}
+
+.notice p {
+  margin: 0;
+}
+
+/* A popup above the screen: for a choice in normal use (the scan popups) */
 .popup-backdrop {
   position: fixed;
   inset: 0;

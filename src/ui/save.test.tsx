@@ -34,7 +34,7 @@ function Form(props: {
   onSaved: () => void;
   onMerge: (snapshot: Snapshot, merged: Entities) => void;
 }) {
-  const { save, busy, message, popup } = useSave({
+  const { save, busy, message, notice } = useSave({
     query,
     onSaved: props.onSaved,
     onMerge: props.onMerge,
@@ -45,7 +45,7 @@ function Form(props: {
         Save
       </button>
       {message && <p class="error">{message}</p>}
-      {popup}
+      {notice}
     </>
   );
 }
@@ -89,7 +89,7 @@ describe('useSave', () => {
     expect(onMerge).not.toHaveBeenCalled();
   });
 
-  it("on a conflict: the popup; its button gives the merge with the other window's data", async () => {
+  it("on a conflict: the conflict screen; its button gives the merge with the other window's data", async () => {
     const store = await withData();
     const theirs: Food = { ...egg, barcodes: ['123'] };
     const other = createStore({ factory });
