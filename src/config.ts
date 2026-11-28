@@ -1,3 +1,5 @@
+import type { Nutrients } from './core/types';
+
 /**
  * What the app tracks, built into the code. Saved data that uses something removed from here
  * fails the check on load.
@@ -9,28 +11,47 @@
  */
 export const APP_NAME = 'kcal';
 
-/** Nutrients, in display order. Each is an amount per g or per ml of a product. */
-export const NUTRIENTS = ['kcal', 'protein', 'fat', 'carbs', 'water'] as const;
+/** Nutrients, in display order: the fields of a label's values (docs/storage.md). */
+export const NUTRIENTS = [
+  'kcal',
+  'protein_g',
+  'fat_g',
+  'carbs_g',
+  'fiber_g',
+  'water_ml',
+] as const satisfies readonly (keyof Nutrients)[];
 export type Nutrient = (typeof NUTRIENTS)[number];
 
 /** How each nutrient's amount is shown. */
 export const NUTRIENT_UNIT: Readonly<Record<Nutrient, string>> = {
   kcal: 'kcal',
-  protein: 'g',
-  fat: 'g',
-  carbs: 'g',
-  water: 'ml',
+  protein_g: 'g',
+  fat_g: 'g',
+  carbs_g: 'g',
+  fiber_g: 'g',
+  water_ml: 'ml',
 };
 
 export const NUTRIENT_LABEL: Readonly<Record<Nutrient, string>> = {
   kcal: 'kcal',
-  protein: 'Protein',
-  fat: 'Fat',
-  carbs: 'Carbs',
-  water: 'Water',
+  protein_g: 'Protein',
+  fat_g: 'Fat',
+  carbs_g: 'Carbs',
+  fiber_g: 'Fiber',
+  water_ml: 'Water',
 };
 
-/** The bases a product can be measured in: grams and millilitres. Reserved as unit names. */
+/** The nutrient's word after an amount: `48 g protein`. */
+export const NUTRIENT_WORD: Readonly<Record<Nutrient, string>> = {
+  kcal: 'kcal',
+  protein_g: 'protein',
+  fat_g: 'fat',
+  carbs_g: 'carbs',
+  fiber_g: 'fiber',
+  water_ml: 'water',
+};
+
+/** The bases of a food: grams and millilitres (`is_base_in_ml`). */
 export const GRAMS = 'g';
 export const MILLILITRES = 'ml';
 export const BASES = [GRAMS, MILLILITRES] as const;

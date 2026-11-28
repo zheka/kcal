@@ -1,168 +1,129 @@
-import { BASES, NUTRIENTS, type Base, type Nutrient } from '../config';
+import { NUTRIENTS, type Base, type Nutrient } from '../config';
 import { THOUSANDTHS, thousandths } from './decimal';
 import { localDateOf } from './time';
-import {
-  unitSize,
-  valuesPer,
-  type Ingredient,
-  type Meal,
-  type NutrientValues,
-  type Product,
-  type Recipe,
-} from './types';
+import type { Food, Ingredient, Meal, Nutrients } from './types';
 
 /**
- * The in-memory food table: derived from the stored products and recipes, never stored,
- * rebuilt whenever a food changes. Amounts are turned into nutrients exactly the same way
- * whatever the unit:
- *
- * - products: amount × the unit's g or ml is computed in integer millionths, so 100 g and
- *   4 × a 25 g unit give exactly the same result; g uses the values per g, ml those per ml;
- * - recipes: k of a unit is whole × k / makes, divided last, so `makes` of a unit is exactly
- *   the whole recipe.
+ * The food table of a snapshot: derived from its foods, never stored, built once for each
+ * snapshot (docs/ui-0.3.md). An amount turns into nutrients the same way in any unit: amount ×
+ * the unit's size in the base is computed in integer millionths, so 100 g and 4 × a 25 g unit
+ * give exactly the same result.
  */
 
-export type Nutrients = Readonly<Record<Nutrient, number>>;
+/** Complete nutrients: a value not given counts as 0 (docs/ui-0.3.md, Decisions). */
+export type Totals = Readonly<Record<Nutrient, number>>;
 
-function nutrients(of: (n: Nutrient) => number): Nutrients {
+function totals(of: (n: Nutrient) => number): Totals {
   return Object.fromEntries(NUTRIENTS.map((n) => [n, of(n)])) as Record<Nutrient, number>;
 }
 
-export const ZERO: Nutrients = nutrients(() => 0);
+export const ZERO: Totals = totals(() => 0);
 
-/** Stored values (a nutrient not given counts as 0, for now) as complete nutrients. */
-export function fromValues(values: NutrientValues): Nutrients {
-  return nutrients((n) => values[n] ?? 0);
+/** Stored values as complete nutrients: a value not given counts as 0. */
+export function totalsOf(values: Nutrients): Totals {
+  return totals((n) => values[n] ?? 0);
 }
 
-export function addNutrients(a: Nutrients, b: Nutrients): Nutrients {
-  return nutrients((n) => a[n] + b[n]);
+export function addTotals(a: Totals, b: Totals): Totals {
+  return totals((n) => a[n] + b[n]);
 }
 
-export function sumNutrients(items: Iterable<Nutrients>): Nutrients {
-  let total = ZERO;
-  for (const item of items) total = addNutrients(total, item);
-  return total;
+export function sumTotals(items: Iterable<Totals>): Totals {
+  let sum = ZERO;
+  for (const item of items) sum = addTotals(sum, item);
+  return sum;
+}
+
+/** The text before the name of a deleted food or unit. */
+export const DELETED = '(deleted)';
+
+/** A name as the lists show it: `(deleted) nutella` if deleted. */
+export function shownName(name: string, deleted: boolean): string {
+  return deleted ? `${DELETED} ${name}` : name;
+}
+
+/** The base of a food: `g`, or `ml`. */
+export function baseOf(food: Food): Base {
+  return food.label.is_base_in_ml ? 'ml' : 'g';
 }
 
 /** A unit a food can be measured in. */
 export interface UnitOption {
-  /** What an ingredient stores: `g`, `ml`, or the id of the food's unit. */
-  id: string;
+  /** The unit's id; undefined for the base unit. */
+  id: string | undefined;
+  /** The value of a selector: the id, or `""` for the base unit (an id is never empty). */
+  key: string;
+  /** As stored: `g` or `ml` for the base unit. */
   name: string;
+  /**
+   * As the selectors show it: `(deleted) slice` if the unit is deleted; the food's name for a
+   * unit without a name.
+   */
+  label: string;
+  /** Its size in the base. */
+  size: number;
+  /** Deleted, or of a deleted food. */
+  deleted: boolean;
 }
 
 export interface FoodEntry {
   id: string;
-  kind: 'product' | 'recipe';
-  name: string;
-  /** The bases a product can be measured in (`g`, `ml`); none for a recipe. */
-  bases: readonly Base[];
-  /** Every unit the food can be measured in, in selector order: bases first. */
+  food: Food;
+  /** As the lists show it: `(deleted) nutella`. */
+  label: string;
+  deleted: boolean;
+  base: Base;
+  /** The base unit first, then the live units in their order, then the deleted ones. */
   units: readonly UnitOption[];
-  /** The nutrients in `amount` of a unit, or undefined when the food has no such unit. */
-  portion(unitId: string, amount: number): Nutrients | undefined;
+  /** The nutrients in `amount` of a unit (undefined: the base), or undefined if no such unit. */
+  portion(unitId: string | undefined, amount: number): Totals | undefined;
 }
 
 /** All foods by id. */
 export type FoodTable = ReadonlyMap<string, FoodEntry>;
 
-/** Thrown when the foods can't be resolved; the integrity check reports these as problems. */
+/** Thrown on a reference to a food or unit that is not there: a read never gives one. */
 export class FoodTableError extends Error {}
 
-function productFood(product: Product): FoodEntry {
-  const bases = BASES.filter((b) => valuesPer(product, b) !== undefined);
-  const per = new Map(bases.map((b) => [b, fromValues(valuesPer(product, b)!)]));
-  // Each unit: its base and its size in thousandths of a g or ml.
-  const sizes = new Map<string, { base: Base; milli: number }>(
-    bases.map((b) => [b, { base: b, milli: THOUSANDTHS }]),
-  );
-  for (const u of product.units) {
-    const { base, size } = unitSize(u);
-    sizes.set(u.id, { base, milli: thousandths(size) });
-  }
+function foodEntry(food: Food): FoodEntry {
+  const deleted = food.deleted_at !== undefined;
+  const base = baseOf(food);
+  const per100 = totalsOf(food.label.per_100);
+  const named = food.units.map((u): UnitOption => ({
+    id: u.id,
+    key: u.id,
+    name: u.name,
+    // The food's own "(deleted)" is enough: a unit says it only for its own delete.
+    label: shownName(u.name || food.name, u.deleted_at !== undefined),
+    size: u.amount_in_base,
+    deleted: deleted || u.deleted_at !== undefined,
+  }));
+  const units: UnitOption[] = [
+    { id: undefined, key: '', name: base, label: base, size: 1, deleted },
+    ...named.filter((u) => !u.deleted),
+    ...named.filter((u) => u.deleted),
+  ];
+  // Each unit's size in thousandths of the base.
+  const sizes = new Map(units.map((u) => [u.key, thousandths(u.size)]));
   return {
-    id: product.id,
-    kind: 'product',
-    name: product.name,
-    bases,
-    units: [
-      ...bases.map((b) => ({ id: b, name: b })),
-      ...product.units.map(({ id, name }) => ({ id, name })),
-    ],
+    id: food.id,
+    food,
+    label: shownName(food.name, deleted),
+    deleted,
+    base,
+    units,
     portion(unitId, amount) {
-      const unit = sizes.get(unitId);
-      const values = unit && per.get(unit.base);
-      if (!unit || !values) return undefined;
-      // Exact: an integer number of millionths of a g or ml.
-      const micro = thousandths(amount) * unit.milli;
-      return nutrients((n) => (values[n] * micro) / THOUSANDTHS ** 2);
+      const milli = sizes.get(unitId ?? '');
+      if (milli === undefined) return undefined;
+      // Exact: an integer number of millionths of the base.
+      const micro = thousandths(amount) * milli;
+      return totals((n) => (per100[n] * micro) / (100 * THOUSANDTHS ** 2));
     },
   };
 }
 
-function recipeFood(recipe: Recipe, resolve: (id: string) => FoodEntry): FoodEntry {
-  let whole = ZERO;
-  for (const ingredient of recipe.ingredients) {
-    whole = addNutrients(
-      whole,
-      portionOf(resolve(ingredient.food), ingredient, `recipe "${recipe.name}"`),
-    );
-  }
-  const makes = new Map(recipe.units.map((u) => [u.id, u.makes]));
-  return {
-    id: recipe.id,
-    kind: 'recipe',
-    name: recipe.name,
-    bases: [],
-    units: recipe.units.map(({ id, name }) => ({ id, name })),
-    portion(unitId, amount) {
-      const count = makes.get(unitId);
-      if (count === undefined) return undefined;
-      // Divided last: `makes` of a unit is exactly the whole recipe.
-      return nutrients((n) => (whole[n] * amount) / count);
-    },
-  };
-}
-
-/**
- * Derives every food: products, and recipes resolved through their ingredients, recipes
- * inside recipes included. Throws `FoodTableError` on a reference to an unknown food or unit,
- * or recipes that contain each other.
- */
-export function buildFoodTable(
-  products: readonly Product[],
-  recipes: readonly Recipe[],
-): FoodTable {
-  const table = new Map<string, FoodEntry>();
-  for (const p of products) table.set(p.id, productFood(p));
-
-  const recipesById = new Map(recipes.map((r) => [r.id, r]));
-  const resolving: string[] = [];
-  const resolve = (id: string): FoodEntry => {
-    const done = table.get(id);
-    if (done) return done;
-    const recipe = recipesById.get(id);
-    if (!recipe) throw new FoodTableError(`unknown food ${id}`);
-    const at = resolving.indexOf(id);
-    if (at >= 0) {
-      const names = [...resolving.slice(at), id].map((r) => `"${recipesById.get(r)?.name}"`);
-      throw new FoodTableError(`recipes contain each other: ${names.join(' → ')}`);
-    }
-    resolving.push(id);
-    const entry = recipeFood(recipe, resolve);
-    resolving.pop();
-    table.set(id, entry);
-    return entry;
-  };
-  for (const recipe of recipes) resolve(recipe.id);
-  return table;
-}
-
-function portionOf(food: FoodEntry, ingredient: Ingredient, where: string): Nutrients {
-  const portion = food.portion(ingredient.unit, ingredient.amount);
-  if (!portion) throw new FoodTableError(`${where}: "${food.name}" has no unit ${ingredient.unit}`);
-  return portion;
+export function buildFoodTable(foods: readonly Food[]): FoodTable {
+  return new Map(foods.map((f) => [f.id, foodEntry(f)]));
 }
 
 export function foodOf(table: FoodTable, id: string): FoodEntry {
@@ -171,38 +132,49 @@ export function foodOf(table: FoodTable, id: string): FoodEntry {
   return food;
 }
 
-/** The nutrients of one ingredient. */
-export function ingredientPortion(table: FoodTable, ingredient: Ingredient): Nutrients {
-  return portionOf(foodOf(table, ingredient.food), ingredient, 'ingredient');
+/** The unit of an ingredient. */
+export function unitOf(table: FoodTable, ingredient: Ingredient): UnitOption {
+  const food = foodOf(table, ingredient.food_id);
+  const unit = food.units.find((u) => u.key === (ingredient.unit_id ?? ''));
+  if (!unit) throw new FoodTableError(`"${food.food.name}" has no unit ${ingredient.unit_id}`);
+  return unit;
 }
 
-/** Nutrients of a list of ingredients: a meal, or a recipe or meal being composed. */
-export function ingredientsNutrients(
-  table: FoodTable,
-  ingredients: readonly Ingredient[],
-): Nutrients {
-  return sumNutrients(ingredients.map((i) => ingredientPortion(table, i)));
+/** The nutrients of one ingredient. */
+export function ingredientPortion(table: FoodTable, ingredient: Ingredient): Totals {
+  const food = foodOf(table, ingredient.food_id);
+  const portion = food.portion(ingredient.unit_id, ingredient.amount);
+  if (!portion) throw new FoodTableError(`"${food.food.name}" has no unit ${ingredient.unit_id}`);
+  return portion;
+}
+
+/** The nutrients of a list of ingredients: a meal, or a meal being composed. */
+export function ingredientsTotals(table: FoodTable, ingredients: readonly Ingredient[]): Totals {
+  return sumTotals(ingredients.map((i) => ingredientPortion(table, i)));
 }
 
 /** The day a meal counts towards: its local date. */
 export function mealDate(meal: Meal): string {
-  return localDateOf(meal.consumedAt);
+  return localDateOf(meal.consumed_at);
 }
 
-/** Meals in time order (then by id, if ever equal). Timestamps in UTC compare as text. */
+/** Meals in time order, then by id (as the store gives them). */
 export function byTime(a: Meal, b: Meal): number {
-  return compare(a.consumedAt, b.consumedAt) || compare(a.id, b.id);
+  return a.consumed_at - b.consumed_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
-function compare(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
+/** The meals that are not deleted: deleted meals are not shown and not counted. */
+export function liveMeals(meals: readonly Meal[]): Meal[] {
+  return meals.filter((m) => m.deleted_at === undefined);
 }
 
-/** The meals of one local date, in time order. */
+/** The live meals of one local date, in time order. */
 export function mealsOn(meals: readonly Meal[], date: string): Meal[] {
-  return meals.filter((m) => mealDate(m) === date).sort(byTime);
+  return liveMeals(meals)
+    .filter((m) => mealDate(m) === date)
+    .sort(byTime);
 }
 
-export function dayNutrients(table: FoodTable, meals: readonly Meal[], date: string): Nutrients {
-  return sumNutrients(mealsOn(meals, date).map((m) => ingredientsNutrients(table, m.ingredients)));
+export function dayTotals(table: FoodTable, meals: readonly Meal[], date: string): Totals {
+  return sumTotals(mealsOn(meals, date).map((m) => ingredientsTotals(table, m.ingredients)));
 }

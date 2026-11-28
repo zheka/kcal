@@ -1,101 +1,87 @@
 import { describe, expect, it } from 'vitest';
-import {
-  foodsByRecency,
-  matchFoods,
-  pickIngredient,
-  recipesContaining,
-  unitUsages,
-  usages,
-} from './foods';
+import { foodsByName, foodsByRecency, foodsWithBarcode, matchFoods, pickIngredient } from './foods';
 import { buildFoodTable } from './nutrition';
-import {
-  appData,
-  coffee,
-  egg,
-  honey,
-  ing,
-  makes,
-  meal,
-  oatFlakes,
-  recipe,
-  water,
-} from './testData';
+import { bread, egg, food, ing, meal, unit, water } from './testData';
 
-const oats = recipe('oats', [ing(oatFlakes, 60)], [makes(1, 'bowl')]);
-const data = appData({
-  products: [egg, oatFlakes, honey, water, coffee],
-  recipes: [
-    oats,
-    recipe('oats with honey', [ing(oats, 1, 'u:bowl'), ing(honey, 1, 'u:tsp')], [makes(1)]),
-  ],
-  meals: [
-    meal('2026-11-17T07:00:00.000Z', [ing(egg, 3, 'u:piece'), ing(water, 330, 'ml')]),
-    meal('2026-11-16T07:00:00.000Z', [ing(egg, 2, 'u:piece'), ing(honey, 2, 'u:tsp')]),
-  ],
-  settings: {
-    quickButtons: [{ amount: 250, food: water.id, label: '💧', unit: 'ml' }, { label: '🍽️' }],
+const honey = food('honey', { kcal: 304 }, { units: [unit('honey', 'tsp', 7)] });
+const oats = food('oats with honey', { kcal: 114 }, { units: [unit('oats', 'bowl', 320)] });
+const granola = {
+  ...food('granola', { kcal: 450 }, { barcodes: ['4006040007017'] }),
+  deleted_at: 1,
+};
+const jam = food(
+  'jam',
+  { kcal: 250 },
+  {
+    units: [{ ...unit('jam', 'jar', 400), deleted_at: 1 }, unit('jam', 'tsp', 7)],
   },
-});
-const table = buildFoodTable(data.products, data.recipes);
-const food = (id: string) => table.get(id)!;
-
-describe('usages', () => {
-  it('counts the meals, recipes and quick buttons that use a food, and uses of a unit', () => {
-    expect(usages(data, egg.id)).toEqual({ meals: 2, recipes: 0, quickButtons: 0 });
-    expect(usages(data, oats.id)).toEqual({ meals: 0, recipes: 1, quickButtons: 0 });
-    expect(usages(data, water.id)).toEqual({ meals: 1, recipes: 0, quickButtons: 1 });
-    expect(unitUsages(data, egg.id, 'u:piece')).toBe(2);
-    expect(unitUsages(data, honey.id, 'u:tsp')).toBe(2);
-    expect(unitUsages(data, water.id, 'ml')).toBe(2);
-    expect(unitUsages(data, water.id, 'g')).toBe(0);
-  });
-});
+);
+const table = buildFoodTable([water, egg, bread, honey, oats, granola, jam]);
+const entry = (id: string) => table.get(id)!;
+const meals = [
+  meal('m1', 2000, [ing(egg, 3, 'u:egg:L'), ing(water, 330)]),
+  meal('m2', 1000, [
+    ing(egg, 2, 'u:egg:L'),
+    ing(honey, 2, 'u:honey:tsp'),
+    ing(jam, 1, 'u:jam:jar'),
+  ]),
+  { ...meal('m3', 3000, [ing(egg, 9, 'u:egg:L'), ing(bread, 1)]), deleted_at: 4000 },
+];
+const names = (foods: { label: string }[]) => foods.map((f) => f.label);
 
 describe('picking a food', () => {
-  it('repeats the most recent use', () => {
-    expect(pickIngredient(data, food(egg.id))).toEqual(ing(egg, 3, 'u:piece'));
-    expect(pickIngredient(data, food(water.id))).toEqual(ing(water, 330, 'ml'));
-    expect(pickIngredient(data, food(oatFlakes.id))).toEqual(ing(oatFlakes, 60));
+  it('repeats the most recent use in a live meal', () => {
+    expect(pickIngredient(meals, entry(egg.id))).toEqual(ing(egg, 3, 'u:egg:L'));
+    expect(pickIngredient(meals, entry(water.id))).toEqual(ing(water, 330));
   });
 
-  it('defaults to 1 of the first own unit, else 100 of the first base', () => {
-    const fresh = appData({ products: data.products, recipes: data.recipes });
-    expect(pickIngredient(fresh, food(egg.id))).toEqual(ing(egg, 1, 'u:piece'));
-    expect(pickIngredient(fresh, food(oats.id))).toEqual(ing(oats, 1, 'u:bowl'));
-    expect(pickIngredient(appData(), food(oatFlakes.id))).toEqual(ing(oatFlakes, 100));
-    expect(pickIngredient(fresh, food(water.id))).toEqual(ing(water, 100));
-    expect(pickIngredient(fresh, food(coffee.id))).toEqual(ing(coffee, 1, 'u:mug'));
+  it('defaults to 1 of the first live unit, else 100 of the base', () => {
+    expect(pickIngredient([], entry(egg.id))).toEqual(ing(egg, 1, 'u:egg:L'));
+    expect(pickIngredient([], entry(water.id))).toEqual(ing(water, 100));
+    // the last use was in a deleted unit: not again
+    expect(pickIngredient(meals, entry(jam.id))).toEqual(ing(jam, 1, 'u:jam:tsp'));
   });
 
-  it('offers recent foods first, then the rest by name', () => {
-    expect(foodsByRecency(data, table).map((f) => f.name)).toEqual([
+  it('offers recent foods first, then the rest by name; deleted foods last', () => {
+    expect(names(foodsByRecency(meals, table))).toEqual([
       'egg',
       'water',
       'honey',
-      'coffee',
-      'oat flakes',
-      'oats',
+      'jam',
+      'bread',
       'oats with honey',
+      '(deleted) granola',
     ]);
   });
 
-  it('matches typed text: starting with it first, then containing it', () => {
-    const foods = foodsByRecency(data, table);
-    expect(matchFoods(foods, 'OAT').map((f) => f.name)).toEqual([
-      'oat flakes',
-      'oats',
+  it('matches typed text: starting with it first, then containing it, deleted last', () => {
+    const foods = foodsByRecency(meals, table);
+    expect(names(matchFoods(foods, 'HON'))).toEqual(['honey', 'oats with honey']);
+    expect(names(matchFoods(foods, 'a'))).toEqual([
+      'water',
+      'jam',
+      'bread',
       'oats with honey',
+      '(deleted) granola',
     ]);
-    expect(matchFoods(foods, 'ney').map((f) => f.name)).toEqual(['honey', 'oats with honey']);
+  });
+
+  it('lists the library by name, deleted foods last', () => {
+    expect(names(foodsByName(table))).toEqual([
+      'bread',
+      'egg',
+      'honey',
+      'jam',
+      'oats with honey',
+      'water',
+      '(deleted) granola',
+    ]);
   });
 });
 
-describe('recipesContaining', () => {
-  it('finds the recipes that contain a recipe, directly or not', () => {
-    const sweet = recipe('sweet', [ing(oats, 1, 'u:bowl')], [makes(1)]);
-    const sweeter = recipe('sweeter', [ing(sweet, 1, 'u:serving')], [makes(1)]);
-    expect(recipesContaining([sweeter, sweet, oats], oats.id)).toEqual(
-      new Set([oats.id, sweet.id, sweeter.id]),
-    );
+describe('barcodes', () => {
+  it('find each food that has one, live first', () => {
+    expect(names(foodsWithBarcode(table, '4006040007017'))).toEqual(['bread', '(deleted) granola']);
+    expect(foodsWithBarcode(table, '1')).toEqual([]);
   });
 });

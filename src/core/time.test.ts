@@ -9,6 +9,7 @@ import {
   localDateOf,
   localMinute,
   localMinuteOf,
+  startOfDate,
 } from './time';
 
 // Tests run in Europe/Berlin (see vite.config.ts): UTC+1 in winter, UTC+2 in summer.
@@ -47,15 +48,22 @@ describe('stored timestamps', () => {
   });
 
   it('are shown in local time', () => {
-    expect(localMinuteOf('2026-11-17T07:30:41.512Z')).toBe('2026-11-17T08:30');
-    expect(localMinuteOf('2026-07-17T07:30:41.512Z')).toBe('2026-07-17T09:30');
+    const ms = (utc: string) => Date.parse(utc);
+    expect(localMinuteOf(ms('2026-11-17T07:30:41.512Z'))).toBe('2026-11-17T08:30');
+    expect(localMinuteOf(ms('2026-07-17T07:30:41.512Z'))).toBe('2026-07-17T09:30');
     // 23:30 UTC is already the next local day
-    expect(localDateOf('2026-11-17T23:30:00.000Z')).toBe('2026-11-18');
+    expect(localDateOf(ms('2026-11-17T23:30:00.000Z'))).toBe('2026-11-18');
   });
 
   it('change only their minute when a local minute is set', () => {
     const logged = new Date('2026-11-17T07:30:41.512Z');
-    expect(atLocalMinute('2026-11-17T12:05', logged)).toBe('2026-11-17T11:05:41.512Z');
-    expect(atLocalMinute('2026-07-01T12:05', logged)).toBe('2026-07-01T10:05:41.512Z');
+    expect(atLocalMinute('2026-11-17T12:05', logged)).toBe(Date.parse('2026-11-17T11:05:41.512Z'));
+    expect(atLocalMinute('2026-07-01T12:05', logged)).toBe(Date.parse('2026-07-01T10:05:41.512Z'));
+  });
+
+  it('start a local date at its midnight, also on a day of a clock change', () => {
+    expect(startOfDate('2026-11-17')).toBe(Date.parse('2026-11-16T23:00:00.000Z'));
+    expect(startOfDate('2026-03-29')).toBe(Date.parse('2026-03-28T23:00:00.000Z'));
+    expect(startOfDate('2026-03-30')).toBe(Date.parse('2026-03-29T22:00:00.000Z'));
   });
 });
