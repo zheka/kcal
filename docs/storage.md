@@ -126,16 +126,17 @@ QuickButton:
 preferences are one record each, so they need no id. A delete is an edit that sets `deleted_at`.
 Its ids are made before it (`newId()`), so a change can be sent again.
 
-In one transaction, `apply`:
+`apply`:
 
-1. Reads each touched entity. Two states are the same if their normalized JSON is (sorted
-   keys, no `undefined`). If all are as in `new`: stop with `ok` (the change was written
-   before). If one is not as in `old` (absent, if not in `old`): `conflict`.
-2. Reads the parent of each entity in `new`: the food of each ingredient (in a meal or a
+1. Checks the shape of each entity in `new` (each unit id once in its food), and that `new`
+   has each id of `old`. If a check fails: `invalid`. This step reads nothing.
+2. In one transaction: reads each touched entity. Two states are the same if their normalized
+   JSON is (sorted keys, no `undefined`). If all are as in `new`: stop with `ok` (the change
+   was written before). If one is not as in `old` (absent, if not in `old`): `conflict`. If a
+   food in `new` does not keep each stored unit and its id: `invalid`.
+3. Reads the parent of each entity in `new`: the food of each ingredient (in a meal or a
    quick button). If it is not stored and not in `new`: `conflict` (on that food). If it does
    not have the `unit_id`: `invalid`.
-3. Checks the shape of each entity in `new` (each unit id once in its food), and that a food
-   keeps each stored unit and its id. If a check fails: `invalid`.
 4. Writes `new`.
 
 **A conflict** gives the ids of the entities that failed, by kind (`foods: [f1, f2]`,
@@ -168,7 +169,7 @@ of a range. Thus, each reference in it resolves.
   that is not a safe integer gives `invalid`.
 - **The store keeps no data.** A caller holds its snapshot. Another window's write shows in
   the next read; a write from an old snapshot gets `conflict`.
-- **A read checks its snapshot** with the checks of `apply` steps 2 and 3, as import does.
+- **A read checks its snapshot** with the checks of `apply` steps 1 and 3, as import does.
   Only the snapshot: the library and the meals of the range. If a check fails:
   `damaged`. Thus, the callers get only valid data.
 
@@ -202,9 +203,9 @@ Calls wait for the start.
 - `damaged`: the database is older and not compatible, or a read finds data that fails the
   check. Export, import and reset still work.
 - **On an older database**, export opens it at its own version and gives each store as
-  stored, with that version. That export is the start of the move. Import first checks all
-  records. Only then does it delete the database, create it at this version and write the
-  records. Reset deletes the database and creates it with fresh data.
+  stored (but `secrets`), with that version. That export is the start of the move. Import
+  first checks all records. Only then does it delete the database, create it at this version
+  and write the records. Reset deletes the database and creates it with fresh data.
 
 ## Moving old data
 
