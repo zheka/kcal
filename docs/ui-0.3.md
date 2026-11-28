@@ -9,20 +9,24 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 
 ## How a screen gets its data (agreed)
 
-- **A snapshot for each screen.** A screen calls `useSnapshot(range)`, and shows a function of
+- **A snapshot for each screen.** A screen calls `useSnapshot(query)`, and shows a function of
   its snapshot. Values from the snapshot (units, food table, totals) are functions in
   `src/core`, calculated once for each snapshot. Signals keep only UI state (the router,
   drafts), not data.
 - **A screen reads when it opens**, and holds its snapshot. The day screen reads its day. The
-  meal composer reads its meal's day (the other meals, for the chart) and the last 30 days
-  (recent foods, last amounts): one range, from the earlier of the two starts.
+  meal composer reads the last 30 days (recent foods, last amounts) and its meal by id. If its
+  meal's day (the other meals, for the chart) starts earlier, it reads again from the start of
+  that day. A new meal knows its day from the route. If its meal is not stored, the composer
+  says that the meal is gone, and has nothing to save.
 - **A screen reads again when the page becomes visible** (`visibilitychange`): an app resumed
   the next day shows what other windows wrote. A form reads again too, but keeps its `old` and
   its draft: only what it shows around the draft changes, and Save gives `conflict` if the
   data changed. A screen that stays after a save calls `reload`.
-- **`useSnapshot(range): { snapshot?, failure?, reload() }`** keeps the last snapshot while it
-  reads again, so a screen does not flash. It ignores a read that ends after a newer one, or
-  after the screen closes.
+- **`useSnapshot(query): { snapshot?, failure?, reload() }`** keeps the last snapshot while it
+  reads again (also for a new query), so a screen does not flash. It ignores a read that ends
+  after a newer one, or after the screen closes. On `newer`, `unavailable` or `damaged`, `App`
+  shows its full screen (Decisions). On another failure, the screen shows the message and
+  "Try again" (`reload`).
 - **The first read** of a screen shows nothing until it ends (some milliseconds). No spinner.
 - **A form** copies `old` from its snapshot, and keeps the draft in memory
   (`src/ui/drafts.ts`) until Save, or until the form closes. Save sends `apply(old, draft)`.
@@ -33,11 +37,38 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
   stays the same as the data grows. The port changes each screen for the model, so the change
   of data access costs little more. `src/state/store.ts` and `src/core/change.ts` go.
 
+## Routes (agreed)
+
+- **The URL names a screen of a resource**: a stored one (a day, a meal, a food), or a new
+  one. No URL parameters. How a form starts (the ingredient of a quick button, a scanned
+  barcode, the text of a search, a meal to go back to) is its draft, in memory
+  (`src/ui/drafts.ts`). A reload thus starts the form from its data only, as it loses its
+  draft.
+- **The router knows nothing about ids:** an id is one path segment, encoded
+  (`encodeURIComponent`), and no fixed word is where an id can be.
+- **The hash stays** (`/kcal/#/meal/<id>`): GitHub Pages has no fallback for an unknown path.
+
+| Route              | Screen                                                  |
+| ------------------ | ------------------------------------------------------- |
+| `/`                | today                                                   |
+| `/day/<date>`      | a day                                                   |
+| `/new-meal`        | a new meal, today                                       |
+| `/new-meal/<date>` | a new meal on that day (a quick button fills its draft) |
+| `/meal/<id>`       | a meal                                                  |
+| `/meal/<id>/again` | a new meal, a copy of that meal ("Eat again")           |
+| `/library`         | the foods                                               |
+| `/new-food`        | a new food                                              |
+| `/food/<id>`       | a food                                                  |
+| `/goals`           | the goals                                               |
+| `/settings`        | the settings                                            |
+| `/menu`            | the menu                                                |
+
 ## Decisions (agreed)
 
 - **Conflicts:** a popup, "Changed in another window", with **Use theirs** (the form opens
   again from the new snapshot) and **Save mine** (`apply` again, with the new snapshot as
-  `old`). One popup for all entities of the save.
+  `old`). Both read again with the form's query, which names its meal by id: thus, the new
+  snapshot has the meal on any day. One popup for all entities of the save.
 - **Failures:** on the first `newer` or `unavailable`, `App` shows a full screen: "Update
   app", or the message and "Try again". Both reload the page. On `damaged`, a full screen says
   that the data is damaged, with "Download data" (export, as stored), "Import a backup",
@@ -114,7 +145,7 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 
 | Screen        | What changes                                                                                                        |
 | ------------- | ------------------------------------------------------------------------------------------------------------------- |
-| App shell     | `useSnapshot`; the full failure screens; the conflict popup                                                         |
+| App shell     | `useSnapshot`; the full failure screens; the conflict popup; the routes                                             |
 | Day           | reads its day; goal lines; quick buttons from `preferences`                                                         |
 | Meal composer | reads from 30 days ago; ingredients `{food_id, unit_id?, amount}`; new foods and units in one `apply` with the meal |
 | Food form     | as above                                                                                                            |
@@ -138,7 +169,8 @@ screens are not yet). It goes to `main` only when the app works again.
 
 1. The data layer, with tests: the 0.3 types and checks in `src/core`, `src/data/store.ts`,
    `settings.ts`, `inbox.ts`, and the 0.3 backup in `src/data/backup.ts`.
-2. The app shell: `useSnapshot`, the save helper, the failure screens, the conflict popup.
+2. The app shell: `useSnapshot`, the save helper, the failure screens, the conflict popup, the
+   routes. The store first gets `MealQuery` (`ids`).
 3. The screens.
 4. Remove what is left of 0.2: `src/state/store.ts`, `src/core/change.ts`,
    `src/data/storage.ts`, `src/data/db.ts`, the 0.2 parts of `src/core/validate.ts`.

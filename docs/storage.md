@@ -161,16 +161,20 @@ Each is one transaction on all data stores of `kcal` (`foods`, `meals`, `goals`,
 
 ## Reads
 
-A read is one read-only transaction. It gives a **snapshot**: the whole library and the meals
-of a range. Thus, each reference in it resolves.
+A read is one read-only transaction. It gives a **snapshot**: the whole library, and the
+meals of a query. Thus, each reference in it resolves.
 
 - **Deleted records are in it**, as stored (rule 5): the callers deal with them.
-- **The range** is two times (`since` included, `until` not); an omitted end is open. A time
-  that is not a safe integer gives `invalid`.
+- **The query** names meals in two ways: a range of two times (`since` included, `until` not;
+  an omitted end is open), and a list of ids. The snapshot has the meals of the range and the
+  meals with the ids, each once. Thus, a caller can read a meal by its id, on any day. An id
+  that is not stored is not in the snapshot.
+- A time that is not a safe integer, or an id that is not a non-empty string, gives
+  `invalid`.
 - **The store keeps no data.** A caller holds its snapshot. Another window's write shows in
   the next read; a write from an old snapshot gets `conflict`.
 - **A read checks its snapshot** with the checks of `apply` steps 1 and 3, as import does.
-  Only the snapshot: the library and the meals of the range. If a check fails:
+  Only the snapshot: the library and the meals of the query. If a check fails:
   `damaged`. Thus, the callers get only valid data.
 
 ## Start and failures
@@ -223,7 +227,7 @@ error into a result.
 type Library = { foods: Food[]; goals: Goals; preferences: Preferences }; // foods with their units
 type Snapshot = Library & { meals: Meal[] }; // meals in consumed_at order, then id
 type Entities = Partial<Snapshot>;
-type MealRange = { since?: number; until?: number }; // since included, until not
+type MealQuery = { since?: number; until?: number; ids?: string[] }; // since included, until not
 type Failure =
   | { ok: false; reason: 'conflict'; conflicts: Conflicts }
   | { ok: false; reason: 'invalid'; problems: string[] }
@@ -235,7 +239,7 @@ type StoredRecords = { version: string; stores: Record<string, unknown[]> }; // 
 
 interface Store { // never throws
   newId(): string; // for each new record or unit
-  read(range: MealRange): Promise<Result<Snapshot>>;
+  read(query: MealQuery): Promise<Result<Snapshot>>; // the range, and the ids
   apply(old: Entities, next: Entities): Promise<Result>; // local
   importAll(all: Snapshot): Promise<Result>; // global
   exportAll(): Promise<Result<StoredRecords>>; // as stored, not checked
