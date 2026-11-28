@@ -1041,6 +1041,32 @@ select.input.base {
   color: #ffffff;
 }
 
+/* A popup above the screen: for events that must not occur (a conflict) */
+.popup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgb(0 0 0 / 0.6);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.popup {
+  width: min(100%, 400px);
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  display: grid;
+  gap: 16px;
+}
+
+.popup-title {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
 /* A key in the settings: the field or what's saved takes the row, its button beside it. */
 
 .key-field > .input,

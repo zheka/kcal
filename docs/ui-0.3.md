@@ -65,10 +65,25 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 
 ## Decisions (agreed)
 
-- **Conflicts:** a popup, "Changed in another window", with **Use theirs** (the form opens
-  again from the new snapshot) and **Save mine** (`apply` again, with the new snapshot as
-  `old`). Both read again with the form's query, which names its meal by id: thus, the new
-  snapshot has the meal on any day. One popup for all entities of the save.
+- **Events that must not occur** (a conflict, damaged data) show a popup or a full screen,
+  not a line in the form: they do not clutter the screens.
+- **Conflicts:** the save helper reads again with the form's query, which names its meal by
+  id: thus, the new snapshot has the meal on any day. It merges the draft with that snapshot,
+  and opens a popup, "Changed in another window", with one button: **Merge and continue
+  editing**. The form then opens again from the merge, with the new snapshot as `old`; the
+  user checks it and saves again. One popup for all entities of the save.
+- **The merge** (`src/core/merge.ts`) uses three states of each entity: `old` (as the form
+  opened it), mine (the draft), theirs (the new snapshot).
+  - A field that only theirs changed takes their value. A field that mine changed keeps mine
+    (also if theirs changed it).
+  - A list with ids (the units of a food) merges by id, each unit by these rules. A unit that
+    only theirs has comes at the end. Nothing is removed: a unit stays. If both windows added
+    the same unit, the user sees two units, and can delete one.
+  - A list without ids (ingredients, barcodes, quick buttons) is one field.
+  - A delete is the field `deleted_at`. A meal that is not in the new snapshot (an import or a
+    reset in another window) is gone: the composer says so.
+  - Why: the user sees each change of the other window before the save, and no merge happens
+    without them.
 - **Failures:** on the first `newer` or `unavailable`, `App` shows a full screen: "Update
   app", or the message and "Try again". Both reload the page. On `damaged`, a full screen says
   that the data is damaged, with "Download data" (export, as stored), "Import a backup",
@@ -158,7 +173,7 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 - Totals that are not complete (a food without `fiber_g`) show `≥ 12 g`.
 - A better goal chart: the band between minimum and maximum, red over the maximum.
 - Values are typed per 100, or per a unit that the form adds at once (maybe without a name).
-- The conflict popup highlights the entities that changed.
+- After a merge, the form highlights the fields that the other window changed.
 - A store of Open Food Facts data, by barcode: an added store, so no move.
 
 ## Order of work
