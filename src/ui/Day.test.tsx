@@ -65,9 +65,7 @@ describe('day screen', () => {
     await screen.findByRole('img', { name: /^kcal/ });
     click('Previous day');
     expect(location.hash).toBe('#/day/2026-11-16');
-    await vi.waitFor(() =>
-      expect(mealRows()).toEqual(['09:00257 kcal · 23 g protein · 0 ml']),
-    );
+    await vi.waitFor(() => expect(mealRows()).toEqual(['09:00257 kcal · 23 g protein · 0 ml']));
     click('Next day');
     expect(screen.getByRole('heading', { name: 'Today' })).toBeTruthy();
     await vi.waitFor(() => expect(mealRows()).toHaveLength(2));
