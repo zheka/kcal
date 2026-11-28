@@ -107,8 +107,8 @@ QuickButton:
 - **Names are for the screens.** The store does not check names and labels (of foods, units
   and quick buttons): any string is valid, `""` too. The forms trim them, and warn about an
   empty name or one that repeats.
-- **Shapes:** each amount is more than 0: `amount` and `amount_in_base`. A meal can have no
-  ingredients.
+- **Shapes:** each number is finite (not `NaN` or `Infinity`). Each amount is more than 0:
+  `amount` and `amount_in_base`. A meal can have no ingredients.
 - **Nothing is unique but ids.** Names, barcodes, and foods in a meal can repeat. A scan that
   finds two foods shows both.
 - **Nutrients:** each value is 0 or more, or not given. Add a nutrient as a new optional
@@ -238,7 +238,8 @@ and read rule has a test; the conversion script has one. E2E: blocked storage.
 ## Open
 
 - **Dish:** a named group of ingredients in a meal. Later.
-- **Numbers:** precision and rounding.
+- **Numbers:** precision and rounding are for the screens; the store keeps each number as
+  given.
 - **Garbage collection:** not in the first version; deleted records stay. Later: remove what
   nothing uses, some days after its delete. It writes foods (to remove units), so a form on
   such a food gets a `conflict` that shows no change.
