@@ -1,45 +1,37 @@
-import { NUTRIENTS } from '../config';
-import { localDate, localDateOf } from './time';
-import type { GoalSet, NutrientValues } from './types';
+import { NUTRIENT_UNIT, NUTRIENTS, type Nutrient } from '../config';
+import { formatNutrientValue } from './format';
+import type { Goals } from './types';
 
 /**
- * The goal set that applies to a local date: the latest set saved on or before that day. A set
- * applies from the start of the local day containing its `setAt`. Undefined before the first.
+ * The goals: one record for every day (docs/storage.md). A nutrient can have a minimum
+ * (`at_least`), a maximum (`at_most`), both (a range), or neither.
  */
-export function goalSetOn(goals: readonly GoalSet[], date: string): GoalSet | undefined {
-  let applies: GoalSet | undefined;
-  for (const set of goals) {
-    if (localDateOf(set.setAt) > date) break;
-    applies = set;
-  }
-  return applies;
+
+export interface GoalRange {
+  min?: number | undefined;
+  max?: number | undefined;
 }
 
-/** The daily targets on a local date; null when there are none. */
-export function goalsOn(goals: readonly GoalSet[], date: string): NutrientValues | null {
-  const perDay = goalSetOn(goals, date)?.perDay;
-  return perDay && Object.keys(perDay).length > 0 ? perDay : null;
+export function goalOf(goals: Goals, n: Nutrient): GoalRange {
+  return { min: goals.at_least[n], max: goals.at_most[n] };
 }
 
-/**
- * Saves new daily targets now, effective from the start of today. Goals are only ever added: a
- * set saved earlier today stays, and simply no longer applies (the latest of a day wins), so
- * the newest decision wins even across time zones. Unchanged targets change nothing.
- */
-export function saveGoals(goals: readonly GoalSet[], perDay: NutrientValues, now: Date): GoalSet[] {
-  if (sameTargets(goalsOn(goals, localDate(now)) ?? {}, perDay)) return [...goals];
-  const set: GoalSet = { setAt: now.toISOString() };
-  if (Object.keys(perDay).length > 0) set.perDay = { ...perDay };
-  return [...goals, set];
+/** The nutrients that have a minimum or a maximum, in display order. */
+export function goalNutrients(goals: Goals): Nutrient[] {
+  return NUTRIENTS.filter((n) => goals.at_least[n] !== undefined || goals.at_most[n] !== undefined);
 }
 
-/** The goal sets that apply to some day, newest first: the last set of each local day. */
-export function goalHistory(goals: readonly GoalSet[]): { from: string; set: GoalSet }[] {
-  const byDay = new Map<string, GoalSet>();
-  for (const set of goals) byDay.set(localDateOf(set.setAt), set);
-  return [...byDay].map(([from, set]) => ({ from, set })).reverse();
+export function hasGoals(goals: Goals): boolean {
+  return goalNutrients(goals).length > 0;
 }
 
-function sameTargets(a: NutrientValues, b: NutrientValues): boolean {
-  return NUTRIENTS.every((n) => a[n] === b[n]);
+/** A goal for the chart: `≥ 120 g`, `≤ 2000` (kcal without a unit), `150–250 g`, `no goal`. */
+export function goalLabel(goals: Goals, n: Nutrient): string {
+  const { min, max } = goalOf(goals, n);
+  const value = (v: number) => formatNutrientValue(v, n);
+  const unit = n === 'kcal' ? '' : ` ${NUTRIENT_UNIT[n]}`;
+  if (min !== undefined && max !== undefined) return `${value(min)}–${value(max)}${unit}`;
+  if (min !== undefined) return `≥ ${value(min)}${unit}`;
+  if (max !== undefined) return `≤ ${value(max)}${unit}`;
+  return 'no goal';
 }
