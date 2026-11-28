@@ -69,16 +69,20 @@ export function useSnapshot(query: MealQuery): SnapshotState {
   const key = JSON.stringify([query.since, query.until, query.ids]);
   useEffect(() => reload(), [key, reload]);
 
-  useEffect(() => {
+  // A layout effect: its cleanup runs also if the screen closes before its effects run.
+  useLayoutEffect(() => {
     openRef.current = true;
+    return () => {
+      openRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState === 'visible') reload();
     };
     document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      openRef.current = false;
-      document.removeEventListener('visibilitychange', onVisible);
-    };
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, [reload]);
 
   return { ...state, reload };

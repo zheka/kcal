@@ -145,6 +145,14 @@ describe('useSnapshot', () => {
     expect(renders).toBe(before);
   });
 
+  it('ignores a read that ends after the screen closes, also before its effects ran', async () => {
+    const { store, ends } = slowStore();
+    const { unmount } = show(store);
+    unmount();
+    await end(ends[0]!, { ok: false, reason: 'damaged' });
+    expect(fatal.value).toBeUndefined();
+  });
+
   it('reads again for a new query, keeping the snapshot meanwhile; not for the same query in a new object', async () => {
     const { store, queries, ends } = slowStore();
     const { rerender } = show(store, { since: 0, ids: ['m:1'] });
