@@ -104,14 +104,13 @@ QuickButton:
   order.
 - **A unit stays.** An edit never removes a unit from its food or changes its id; a delete
   sets `deleted_at`. Thus, each `unit_id` resolves.
-- **Unit names are unique in their food**, among units that are not deleted: trimmed, case
-  ignored. `g` and `ml` are not unit names. An undelete checks this again. `""` is a name
-  without a word; more than one unit may have it, and the editor warns.
-- **Shapes:** a food has a name, trimmed and not empty. Each amount is more than 0:
-  `amount` and `amount_in_base`. A meal can have no ingredients.
-- **Else nothing is unique but ids.** Food names, barcodes, and foods in a meal can repeat. A
-  form shows a hint for a food with the same name and base. A scan that finds two foods shows
-  both.
+- **Names are for the screens.** The store does not check names and labels (of foods, units
+  and quick buttons): any string is valid, `""` too. The forms trim them, and warn about an
+  empty name or one that repeats.
+- **Shapes:** each amount is more than 0: `amount` and `amount_in_base`. A meal can have no
+  ingredients.
+- **Nothing is unique but ids.** Names, barcodes, and foods in a meal can repeat. A scan that
+  finds two foods shows both.
 - **Nutrients:** each value is 0 or more, or not given. Add a nutrient as a new optional
   field; old records do not have it. Remove a nutrient only with a migration, which deletes
   its values.
