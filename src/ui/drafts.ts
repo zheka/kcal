@@ -36,6 +36,23 @@ export function startMeal(date: string, ingredients: Ingredient[]): void {
 }
 
 /**
+ * How a new food starts (docs/ui-0.3.md, Routes): a scanned barcode to fill it from, or the
+ * typed name of a search. The draft of `/new-food` until its form makes its own.
+ */
+export interface FoodStart {
+  kind: 'food-start';
+  name?: string;
+  barcode?: string;
+}
+
+/** Opens a new food form, started so. */
+export function startFood(start: Omit<FoodStart, 'kind'>): void {
+  const path = paths.newFood();
+  keepDraft(path, { kind: 'food-start', ...start } satisfies FoodStart);
+  navigate(path);
+}
+
+/**
  * A product form opened from a meal or recipe: it works on the data as that draft sees it
  * (with its pending foods), edits `product` if given (a pending one) and hands its result
  * back instead of saving it.

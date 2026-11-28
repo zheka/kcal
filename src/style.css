@@ -577,6 +577,10 @@ select.input.base {
   font-size: 0.875rem;
 }
 
+.food-row.deleted .food-name {
+  color: var(--muted);
+}
+
 .tag {
   margin-left: 8px;
   padding: 1px 6px;

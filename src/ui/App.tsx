@@ -2,6 +2,7 @@ import type { JSX } from 'preact';
 import { dropDraft } from './drafts';
 import { DayNav, DayScreen } from './DayScreen';
 import { GoalsScreen } from './GoalsScreen';
+import { LibraryScreen } from './LibraryScreen';
 import { CloseIcon, MenuIcon } from './icons';
 import { MenuScreen } from './MenuScreen';
 import { ProblemScreen } from './ProblemScreen';
@@ -42,7 +43,7 @@ function viewOf(screen: Screen, path: string): View {
     case 'meal-again':
       return { title: 'Eat again', body: <NotPorted /> };
     case 'library':
-      return { title: 'Library', body: <NotPorted /> };
+      return { title: 'Library', body: <LibraryScreen /> };
     case 'new-food':
       return { title: 'New food', body: <NotPorted /> };
     case 'food':
