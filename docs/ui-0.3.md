@@ -31,7 +31,7 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 - **A form** copies `old` from its snapshot, and keeps the draft in memory
   (`src/ui/drafts.ts`) until Save, or until the form closes. Save sends `apply(old, draft)`.
 - **One save helper** for all forms: it waits for `apply`, then goes back on `ok`, opens the
-  conflict popup on `conflict`, and shows the message on another failure (`storage`,
+  conflict screen on `conflict`, and shows the message on another failure (`storage`,
   `unexpected`: the form keeps its draft).
 - **Why:** one source of truth (the database), no cache to keep fresh, and the cost of a read
   stays the same as the data grows. The port changes each screen for the model, so the change
@@ -65,13 +65,15 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 
 ## Decisions (agreed)
 
-- **Events that must not occur** (a conflict, damaged data) show a popup or a full screen,
-  not a line in the form: they do not clutter the screens.
+- **Events that must not occur** (a conflict, a failure of the store) show one full screen
+  (`NoticeScreen`): a title, a short text, buttons. Not a line in the form: they do not
+  clutter the screens. Popups are only for choices in normal use (the scan popups).
+  - Why: the user almost never sees these events; one look for all of them is clear.
 - **Conflicts:** the save helper reads again with the form's query, which names its meal by
   id: thus, the new snapshot has the meal on any day. It merges the draft with that snapshot,
-  and opens a popup, "Changed in another window", with one button: **Merge and continue
-  editing**. The form then opens again from the merge, with the new snapshot as `old`; the
-  user checks it and saves again. One popup for all entities of the save.
+  and shows the full screen "Changed in another window", with one button: **Merge and
+  continue editing**. The form then shows again from the merge, with the new snapshot as
+  `old`; the user checks it and saves again. One screen for all entities of the save.
 - **The merge** (`src/core/merge.ts`) uses three states of each entity: `old` (as the form
   opened it), mine (the draft), theirs (the new snapshot).
   - A field that only theirs changed takes their value. A field that mine changed keeps mine
@@ -160,7 +162,7 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 
 | Screen        | What changes                                                                                                        |
 | ------------- | ------------------------------------------------------------------------------------------------------------------- |
-| App shell     | `useSnapshot`; the full failure screens; the conflict popup; the routes                                             |
+| App shell     | `useSnapshot`; the full screens of failures and of a conflict; the routes                                           |
 | Day           | reads its day; goal lines; quick buttons from `preferences`                                                         |
 | Meal composer | reads from 30 days ago; ingredients `{food_id, unit_id?, amount}`; new foods and units in one `apply` with the meal |
 | Food form     | as above                                                                                                            |
@@ -184,7 +186,7 @@ screens are not yet). It goes to `main` only when the app works again.
 
 1. The data layer, with tests: the 0.3 types and checks in `src/core`, `src/data/store.ts`,
    `settings.ts`, `inbox.ts`, and the 0.3 backup in `src/data/backup.ts`.
-2. The app shell: `useSnapshot`, the save helper, the failure screens, the conflict popup, the
+2. The app shell: `useSnapshot`, the save helper, the failure screens, the conflict screen, the
    routes. The store first gets `MealQuery` (`ids`).
 3. The screens.
 4. Remove what is left of 0.2: `src/state/store.ts`, `src/core/change.ts`,
