@@ -29,14 +29,15 @@ test('the app’s service worker leaves navigations to /kcal/lab/ to the network
 test('the lab clears its own data and the prototype’s, and leaves everything else', async ({
   page,
 }) => {
-  // Another project's data on the shared origin, the app's, the prototype's leftovers, and another experiment's.
+  // Another project's data on the shared origin, the app's (0.2's key and 0.3's database), the
+  // prototype's leftovers, and another experiment's.
   await page.goto('lab/');
   await page.evaluate(async () => {
     localStorage.setItem('kcal', '{"real":"data"}');
     localStorage.setItem('other-project', 'x');
     localStorage.setItem('kcal-proto-gemini-key', 'k');
     localStorage.setItem('kcal-composer-options', '{}');
-    for (const name of ['kcal-composer', 'kcal-lab-other', 'kcal-other', 'other-project']) {
+    for (const name of ['kcal', 'kcal-composer', 'kcal-lab-other', 'kcal-other', 'other-project']) {
       await new Promise((resolve) => {
         const request = indexedDB.open(name);
         request.onsuccess = () => (request.result.close(), resolve(null));
@@ -62,6 +63,6 @@ test('the lab clears its own data and the prototype’s, and leaves everything e
   expect(left).toEqual({
     keys: ['kcal', 'other-project'],
     kcal: '{"real":"data"}',
-    databases: ['kcal', 'kcal-other', 'other-project'],
+    databases: ['kcal', 'kcal-other', 'kcal-settings', 'other-project'],
   });
 });

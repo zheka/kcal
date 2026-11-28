@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'preact/hooks';
-import { newId } from '../../core/foods';
 import { formName, lookUpBarcode } from '../../data/openFoodFacts';
 import { ConfirmButton } from '../../ui/ConfirmButton';
 import { CloseIcon } from '../../ui/icons';
@@ -61,7 +60,7 @@ export function MealScreen({ lab, meal, language, change, update, close, remove 
       setBusy('Preparing the photo');
       const shrunk = await shrinkPhoto(photo, SETTINGS.photo);
       const file = await lab.files.put(shrunk.blob);
-      attach({ id: newId(), kind: 'photo', file });
+      attach({ id: crypto.randomUUID(), kind: 'photo', file });
     } catch (err) {
       alert(`Couldn’t attach the photo: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -78,7 +77,7 @@ export function MealScreen({ lab, meal, language, change, update, close, remove 
     });
     setBusy('');
     if (result.kind === 'found') {
-      attach({ id: newId(), kind: 'product', product: result.data });
+      attach({ id: crypto.randomUUID(), kind: 'product', product: result.data });
     } else if (result.kind === 'offline') {
       alert(`Couldn’t look up ${code}: offline.`);
     } else if (result.kind === 'not-found') {
@@ -165,7 +164,7 @@ export function MealScreen({ lab, meal, language, change, update, close, remove 
       </main>
       <InputBar
         disabled={!!busy}
-        attachText={(text) => attach({ id: newId(), kind: 'text', text })}
+        attachText={(text) => attach({ id: crypto.randomUUID(), kind: 'text', text })}
         attachPhoto={(photo) => void attachPhoto(photo)}
         scanned={(code) => void scanned(code)}
       />
