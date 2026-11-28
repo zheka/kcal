@@ -1,11 +1,12 @@
 import { useState } from 'preact/hooks';
 import { localDate } from '../core/time';
 import { backupJson, readBackup } from '../data/backup';
-import type { Failure, Store } from '../data/store';
+import type { Store } from '../data/store';
 import { updateApp } from '../pwa';
 import { ConfirmButton } from './ConfirmButton';
 import { downloadText } from './download';
 import { NoticeScreen } from './NoticeScreen';
+import { failureMessage } from './ReadFailed';
 import type { AppFailure } from './shell';
 
 interface Props {
@@ -89,7 +90,7 @@ function Damaged({ store, reload }: { store: Store; reload: () => void }) {
   const download = () =>
     run(async () => {
       const result = await store.exportAll();
-      if (!result.ok) return `Could not download the data: ${messageOf(result)}`;
+      if (!result.ok) return `Could not download the data: ${failureMessage(result)}`;
       const now = new Date();
       downloadText(`kcal-backup-${localDate(now)}.json`, backupJson(result.value, now.getTime()));
       return undefined;
@@ -98,9 +99,9 @@ function Damaged({ store, reload }: { store: Store; reload: () => void }) {
   const importFile = (file: File) =>
     run(async () => {
       const read = readBackup(await file.text());
-      if (!read.ok) return `Could not import the file: ${messageOf(read)}`;
+      if (!read.ok) return `Could not import the file: ${failureMessage(read)}`;
       const result = await store.importAll(read.value);
-      if (!result.ok) return `Could not import the file: ${messageOf(result)}`;
+      if (!result.ok) return `Could not import the file: ${failureMessage(result)}`;
       reload();
       return undefined;
     });
@@ -108,7 +109,7 @@ function Damaged({ store, reload }: { store: Store; reload: () => void }) {
   const deleteAll = () =>
     run(async () => {
       const result = await store.reset();
-      if (!result.ok) return `Could not delete the data: ${messageOf(result)}`;
+      if (!result.ok) return `Could not delete the data: ${failureMessage(result)}`;
       reload();
       return undefined;
     });
@@ -153,19 +154,4 @@ function Damaged({ store, reload }: { store: Store; reload: () => void }) {
       {message && <p class="error">{message}</p>}
     </NoticeScreen>
   );
-}
-
-function messageOf(failure: Failure): string {
-  switch (failure.reason) {
-    case 'invalid':
-      return failure.problems.join('; ');
-    case 'newer':
-      return 'it is from a newer version of the app. Update the app first.';
-    case 'damaged':
-      return 'the data is damaged.';
-    case 'conflict':
-      return 'another window changed the data. Try again.';
-    default:
-      return failure.message;
-  }
 }

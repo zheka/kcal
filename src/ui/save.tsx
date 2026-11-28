@@ -4,6 +4,7 @@ import { merge } from '../core/merge';
 import type { Entities, Snapshot } from '../core/types';
 import type { Failure, MealQuery } from '../data/store';
 import { ConflictScreen } from './ConflictScreen';
+import { failureMessage } from './ReadFailed';
 import { report } from './shell';
 import { useStore } from './snapshot';
 
@@ -63,7 +64,7 @@ export function useSave(options: SaveOptions): SaveState {
   const fail = useCallback((failure: Failure) => {
     lockedRef.current = false;
     setBusy(false);
-    if (!report(failure)) setMessage(messageOf(failure));
+    if (!report(failure)) setMessage(`Could not save: ${failureMessage(failure)}`);
   }, []);
 
   const run = useCallback(
@@ -108,17 +109,4 @@ export function useSave(options: SaveOptions): SaveState {
   }
 
   return { save, busy, message, notice };
-}
-
-function messageOf(failure: Failure): string {
-  switch (failure.reason) {
-    case 'invalid':
-      return `Could not save: ${failure.problems.join('; ')}`;
-    case 'storage':
-    case 'unavailable':
-    case 'unexpected':
-      return `Could not save: ${failure.message}`;
-    default:
-      return 'Could not save.';
-  }
 }

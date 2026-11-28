@@ -1,16 +1,18 @@
 import type { Failure } from '../data/store';
 
-/** Why a read or a write failed, in words. */
+/** Why a call of the store failed, in words, after "Could not …: ". */
 export function failureMessage(failure: Failure): string {
   switch (failure.reason) {
     case 'invalid':
       return failure.problems.join('; ');
-    case 'storage':
-    case 'unavailable':
-    case 'unexpected':
-      return failure.message;
+    case 'newer':
+      return 'it is from a newer version of the app. Update the app first.';
+    case 'damaged':
+      return 'the data is damaged.';
+    case 'conflict':
+      return 'another window changed the data. Try again.';
     default:
-      return failure.reason;
+      return failure.message;
   }
 }
 
