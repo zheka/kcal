@@ -1050,7 +1050,7 @@ select.input.base {
   background: var(--bg);
 }
 
-.notice {
+.notice-screen-body {
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -1058,7 +1058,7 @@ select.input.base {
   padding-bottom: max(24px, env(safe-area-inset-bottom));
 }
 
-.notice p {
+.notice-screen-body p {
   margin: 0;
 }
 

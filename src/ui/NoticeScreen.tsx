@@ -8,7 +8,7 @@ import type { ComponentChildren } from 'preact';
 export function NoticeScreen({ title, children }: { title: string; children: ComponentChildren }) {
   return (
     <div class="notice-screen" role="dialog" aria-modal="true" aria-label={title}>
-      <div class="app notice">
+      <div class="app notice-screen-body">
         <h1>{title}</h1>
         {children}
       </div>
