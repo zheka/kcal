@@ -42,17 +42,28 @@ export default defineConfig({
         orientation: 'portrait',
         theme_color: '#121514',
         background_color: '#121514',
+        // In Android's share sheet (docs/share-target.md): src/sw.ts answers the POST.
+        share_target: {
+          action: '/kcal/share',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: {
+            title: 'title',
+            text: 'text',
+            url: 'url',
+            files: [{ name: 'files', accept: ['*/*'] }],
+          },
+        },
       },
-      workbox: {
+      // Our own service worker (src/sw.ts): the generated one can't answer a share's POST.
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
+      injectManifest: {
         // Of the font's character sets only Latin is cached for offline use; others (Cyrillic,
-        // Greek…) still load on demand when online.
-        globPatterns: [
-          '**/*.{js,css,html,svg,png,ico,webmanifest}',
-          '**/roboto-latin-wght-normal-*.woff2',
-        ],
-        // The lab (/kcal/lab/, built on its own by vite.lab.config.ts) isn't part of the app:
-        // opening it must load the lab from the network, not this app from the cache.
-        navigateFallbackDenylist: [/^\/kcal\/lab\//],
+        // Greek…) still load on demand when online. Not manifest.webmanifest: the plugin adds
+        // it, and listed twice (two revisions) it would stop the worker from starting.
+        globPatterns: ['**/*.{js,css,html,svg,png,ico}', '**/roboto-latin-wght-normal-*.woff2'],
       },
     }),
   ],

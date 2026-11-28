@@ -45,3 +45,53 @@ test('the manifest makes the app installable', async ({ page }) => {
   expect(icons.map((i) => i.sizes)).toEqual(expect.arrayContaining(['192x192', '512x512']));
   expect(icons.some((i) => i.purpose === 'maskable')).toBe(true);
 });
+
+test('a food shared as YAML opens the new food form with it, once', async ({ seeded: page }) => {
+  await page.goto('#/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+
+  // The share sheet's POST, as Android makes it: a navigation, with the YAML as a file.
+  const yaml = 'name: торт\nbasis: per_100g\npiece_size: 110g\ncalories_kcal: 445\nfat_g: 24.5\n';
+  await page.evaluate((text) => {
+    const form = document.createElement('form');
+    form.method = 'post';
+    form.enctype = 'multipart/form-data';
+    form.action = 'share';
+    const file = document.createElement('input');
+    file.type = 'file';
+    file.name = 'files';
+    const files = new DataTransfer();
+    files.items.add(new File([text], 'cake.yaml', { type: 'application/yaml' }));
+    file.files = files.files;
+    form.append(file);
+    document.body.append(form);
+    form.submit();
+  }, yaml);
+
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('торт');
+  expect(new URL(page.url()).hash).toBe('#/new-food');
+  await expect(page.getByLabel('kcal')).toHaveValue('445');
+  await expect(page.getByLabel('Fat (g)')).toHaveValue('24.5');
+  await expect(page.getByLabel('Size of 1 unit')).toHaveValue('110');
+
+  // Back: today, where the share landed. A reload stays there: the share was taken.
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  const left = await page.evaluate(
+    () =>
+      new Promise<number>((resolve, reject) => {
+        const open = indexedDB.open('kcal-share');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const count = open.result.transaction('inbox').objectStore('inbox').count();
+          count.onsuccess = () => resolve(count.result);
+        };
+      }),
+  );
+  expect(left).toBe(0);
+  expect(new URL(page.url()).hash).toBe('#/');
+});

@@ -9,12 +9,13 @@ test('the app’s service worker caches nothing of the lab', async ({ page }) =>
 });
 
 // Playwright's navigations bypass the service worker (offline even the precached index.html
-// fails), so the fallback's denylist is checked where it's built, in sw.js.
+// fails), so the fallback's denylist is checked where it's built, in sw.js (minified: the
+// navigation route's only denylist).
 test('the app’s service worker leaves navigations to /kcal/lab/ to the network', async ({
   page,
 }) => {
   const sw = await (await page.request.get('sw.js')).text();
-  const route = /NavigationRoute\(.*?\{denylist:\[\/(.+?)\/\]\}\)/.exec(sw);
+  const route = /\{denylist:\[\/(.+?)\/\]\}/.exec(sw);
   expect(route, 'no navigation route with a denylist in sw.js').not.toBeNull();
   const denied = new RegExp(route![1]!);
   for (const path of ['/kcal/lab/', '/kcal/lab/index.html', '/kcal/lab/?x=1']) {

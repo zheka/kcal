@@ -45,6 +45,7 @@ src/
     foods.ts        picking foods, chip order, scan matches
     meals.ts        meal times (UTC, minute edits), macro split
     foodDraft.ts    the food form's draft: read into a food, errors and warnings
+    sharedFood.ts   a food shared as YAML (docs/share-target.md): a new food's draft
     mealDraft.ts    the meal composer's draft: rows, new foods and added units
     merge.ts        the 3-way merge after a conflict
     text.ts         cleaning names
@@ -55,11 +56,14 @@ src/
     settings.ts     device settings (the database `kcal-settings`): the Gemini keys
     backup.ts       the backup file: versioned, strict import
     openFoodFacts.ts  barcode lookups
+    inbox.ts        the share inbox (the database `kcal-share`): the worker adds, the app takes
   ui/             Preact components: screens, forms, the app shell
     router.ts       hash routes, back navigation
     snapshot.ts     how a screen reads its data
     save.tsx        the save of each form: conflicts and failures
   pwa.ts          service worker registration
+  sw.ts           the service worker: offline cache, the share target's POST
+  share.tsx       a share on start: a food opens the new food form, anything else a popup
   lab/            AI experiments, apart from the app (see Lab below)
   **/*.test.ts(x) tests next to the code they test (run in Europe/Berlin time)
 ```

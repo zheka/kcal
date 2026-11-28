@@ -3,8 +3,9 @@
 The plan for making the installed app a target in Android's share sheet: a photo from Photos,
 text or a link from Chrome, a file from Files.
 
-Status (2026-11-27): **agreed, nothing built.** The first step is a debugging build: a share
-only shows "Got N bytes from sharing". Importing products and meals from shared JSON comes next.
+Status (2026-11-28): **the first step is built** (branch `share-target`): a food shared as
+YAML opens the new food form with it, unsaved; anything else gets a popup that says why it
+can't be used, with the text that came. Not yet tried on the phone.
 
 ## How receiving a share works
 
@@ -50,44 +51,51 @@ stored data is ready. The name fits the shared origin (zheka.github.io's `SHARED
 and must not start with `kcal-lab-`: the lab's "Clear all lab data" deletes every database
 with that prefix.
 
-## The debugging build
+## What is built
 
-1. **`vite.config.ts`**
-   - the manifest gets `share_target`: `action: '/kcal/share'`, `method: 'POST'`,
-     `enctype: 'multipart/form-data'`, params `title`, `text`, `url` and `files` accepting `*/*`
-     (anything, to try sharing all kinds of things, the JSON for the next step included);
-   - vite-plugin-pwa switches to `strategies: 'injectManifest'` (`srcDir: 'src'`,
-     `filename: 'sw.ts'`); `globPatterns` move under `injectManifest`; the `workbox` block goes,
-     its work moves into `src/sw.ts`.
-2. **`src/sw.ts`**, our own worker:
-   - `precacheAndRoute(self.__WB_MANIFEST)` and `cleanupOutdatedCaches()`;
-   - a `NavigationRoute` to `index.html`, still denying `/kcal/lab/`;
-   - the `SKIP_WAITING` message listener: the generated worker had it, and without it the menu's
-     "install the update now" silently stops working;
-   - `registerRoute('/kcal/share', handler, 'POST')`: sums the files' sizes and the UTF-8 bytes
-     of `title`, `text` and `url`, puts `{ at, bytes }` into the inbox, answers 303 to `/kcal/#/`;
-   - new devDependencies `workbox-precaching` and `workbox-routing`, of the same 7.4 line as
-     `workbox-build`.
-3. **`tsconfig.sw.json`** for `src/sw.ts` alone (`lib: ["ES2023", "WebWorker"]`), excluded from
-   `tsconfig.json`; `typecheck` runs it too. The `DOM` and `WebWorker` libs declare the same
-   globals with different types (`self` is `Window` in one, `WorkerGlobalScope` in the other;
-   `onmessage`, `postMessage`, `location`…): together they either fail or, with `skipLibCheck`,
-   leave `self` a `Window`. `/// <reference lib="webworker" />` in `sw.ts` would instead apply to
-   the whole program, letting the app's code use worker globals unnoticed.
-4. **`src/share.ts`**, all of the share's app code: called from `main.tsx` after `start()`, it
-   takes the inbox and, if there was a share, shows a popup over the app ("Got N bytes from
-   sharing", OK), an element of its own on `document.body`. `App` and its screens don't change.
-   A little style in `style.css`.
-5. **Tests**
-   - unit: taking the inbox (one take gets it, the next nothing);
-   - e2e, in `pwa.spec.ts` with the real worker: once it controls the page, submit a
-     `<form method=post enctype=multipart/form-data action=share>` with a known file and text
-     (a navigation POST, as Android makes); expect the popup with the right count at `/kcal/#/`,
-     and no popup after a reload;
-   - the existing pwa test (offline start, update check) still passes: it is what shows the
-     switch to `injectManifest` broke nothing.
-6. **On the Pixel 8a:** reinstall the app (the WebAPK rebuild), share a photo from Photos and
-   text from Chrome, check the counts, screenshot at 412×915.
+The debugging build was skipped: the first build already does something useful.
+
+- **`vite.config.ts`**: the manifest's `share_target` (`POST` to `/kcal/share`, multipart,
+  `title`, `text`, `url`, `files` accepting `*/*`); vite-plugin-pwa in `injectManifest` mode with
+  our own `src/sw.ts`. `manifest.webmanifest` is not in `globPatterns`: the plugin adds it, and
+  listed twice (with two revisions) it makes Workbox throw, so the worker never starts.
+- **`src/sw.ts`**: the precache, the navigation route to `index.html` (not `/kcal/lab/`), the
+  `SKIP_WAITING` listener, and the share route: it stores `{ at, title, text, url, files }` in
+  the inbox and answers 303 to `/kcal/#/`.
+- **`tsconfig.sw.json`** for `src/sw.ts` alone (`lib: ["ES2023", "WebWorker"]`), excluded from
+  `tsconfig.json`; `typecheck` runs it too. The `DOM` and `WebWorker` libs declare the same
+  globals with different types (`self` is `Window` in one, `WorkerGlobalScope` in the other):
+  together they either fail or, with `skipLibCheck`, leave `self` a `Window`.
+  `/// <reference lib="webworker" />` in `sw.ts` would instead apply to the whole program,
+  letting the app's code use worker globals unnoticed.
+- **`src/data/inbox.ts`**: `addShare` (the worker) and `takeShares` (the app).
+- **`src/share.tsx`**: after `start()` it takes the inbox and opens the newest share. The text is
+  the `text` field, else the first file's text (a `.yaml` from Files), else the title. The YAML
+  parser (`yaml`) loads only then: a chunk of its own, precached.
+- **Tests**: the parser of a shared food, the inbox, a share in the app (jsdom); in `pwa.spec.ts`
+  with the real worker, a navigation POST with a `.yaml` file opens the form filled in, and a
+  reload doesn't take it again.
+
+### A shared food
+
+As the Gemini app writes it ([src/core/sharedFood.ts](../src/core/sharedFood.ts)):
+
+<!-- prettier-ignore -->
+```yaml
+name: торт «Птичье молоко» (классический)
+basis: per_100g          # per_100ml, per_30g; anything after the base (per_100g_cooked) is ignored
+piece_size: 110g         # optional: a unit with no name, in the food's base
+calories_kcal: 445
+protein_g: 3.5           # and fat_g, carbs_g, fiber_g, water_ml; a value not given stays empty
+notes: …                 # any other key is ignored: a food has no notes
+```
+
+The YAML is the whole text, or its first ` ``` ` block. It needs a `basis` and one value
+at least; the rest is for the form to check, as if typed: nothing is stored until Save.
+
+**Landing.** The 303 lands on `#/` (today), and `share.tsx` then opens `#/new-food`: Back from
+the form goes to today. Later a meal share opens `#/new-meal` (today's) the same way; the worker
+never picks the screen.
 
 ## Later: what was shared decides the form
 
@@ -119,7 +127,7 @@ is deleted when the app takes it (storage.md).
 ## Open
 
 - **A form open when a share comes is lost.** Drafts live in memory and a share reloads the
-  page. Acceptable for the debugging build. Options: accept it (sharing is mostly from the day
+  page. Acceptable for now. Options: accept it (sharing is mostly from the day
   screen); keep drafts in `sessionStorage`, which also survives Android killing the app in the
   background, and keeps a taken share over a reload (preferred); `launch_handler`
   `focus-existing` with `launchQueue`, which avoids the reload but probably doesn't deliver a
