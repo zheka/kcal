@@ -64,17 +64,29 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
   opens.
   - none: a new food form, filled from Open Food Facts, with the barcode (from the composer:
     the new food goes into the meal on Done, as today);
-  - one: that food, without a question;
-  - more than one: a popup with the foods, to choose one.
+  - one live food: that food, without a question;
+  - else (more than one, or only deleted foods): a popup with the foods, live first, to
+    choose one.
 - **A scan in a new, empty food form** does not ask:
   - no food has the barcode: the form is filled, and the barcode is attached;
-  - one food has it: the app drops this form and goes to that food (from a meal: the food goes
-    into the meal);
-  - more than one: the popup of a search scan, to choose one.
+  - one live food has it: the app drops this form and goes to that food (from a meal: the food
+    goes into the meal);
+  - else (more than one, or only deleted foods): the popup of a search scan, to choose one.
 - **A scan in a food form with data** opens a popup:
   - **Fill this food from it:** attach the barcode, and fill the form from Open Food Facts;
   - each food that has the barcode: drop this form and open that food;
   - **Ignore:** drop the barcode; nothing changes.
+
+### Deleted records
+
+- **Deleted meals are not shown**, and are not counted: as if they were gone at once. Nothing
+  refers to a meal, so this is safe. There is no undelete of meals.
+- **Deleted foods and units are shown**, as "(deleted) nutella": in meals, in the library, in
+  each search, picker, unit selector and scan match. Each list shows them after the live
+  entries. A meal counts them as usual.
+- **The editor** of a deleted food offers **Undelete**, with two taps.
+- **A quick button** shows its own label, also when its food is deleted. The meal that it opens
+  shows "(deleted) water".
 
 ## Screens
 
@@ -87,13 +99,6 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 | Library       | foods only                                                                                                          |
 | Goals         | at least and at most for each nutrient; no history                                                                  |
 | Settings      | export and import of the 0.3 backup; reset; Gemini keys in `kcal-settings`                                          |
-
-## Parked (to discuss)
-
-- **Deleted records on screen**, also deleted foods that a scan finds. Proposed: "(deleted)"
-  before the name; each search, picker and list shows the deleted entries at the end; the
-  editor offers a two-tap Undelete. Do deleted meals follow the same rule? `storage.md`
-  (Deleted records) then tells only the store.
 
 ## Later (after the port)
 

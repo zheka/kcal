@@ -151,9 +151,8 @@ them. The user keeps the draft (a new `apply`, with the new snapshot as `old`) o
 stored state.
 
 **Deleted records** stay; an undelete removes `deleted_at`. A new ingredient may use a deleted
-food or unit (a form opened before the delete). The day, its totals and recent foods do not
-show deleted meals. A unit is deleted if it or its food is. Search, editors and old meals show
-"(deleted) nutella"; the pickers do not.
+food or unit (a form opened before the delete). A unit is deleted if it or its food is. The screens
+decide how to show deleted records.
 
 ## Global operations
 
