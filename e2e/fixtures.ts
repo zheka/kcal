@@ -1,94 +1,148 @@
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 
 /**
- * A realistic day for layout tests: goals, eleven products (food per g, drinks per ml, water
- * both), a recipe, six meals and drinks today, and the two default quick buttons, in the
- * stored format of docs/backup-format.md.
+ * A realistic day for layout tests, as the 0.3 store keeps it (docs/storage.md): goals,
+ * eleven foods (food in g, drinks in ml), one deleted food and one deleted unit, six meals and
+ * drinks today, and the two quick buttons of a new database.
  */
-export function sampleDocument(now: Date): object {
+export function sampleData(now: Date): {
+  foods: object[];
+  meals: object[];
+  goals: object;
+  preferences: object;
+} {
   const at = (h: number, m: number) =>
-    new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 7, 123).toISOString();
-  const p = (id: string, name: string, perG: object, units?: object[]) => ({
+    new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 7, 123).getTime();
+  const food = (
+    id: string,
+    name: string,
+    per_100: object,
+    units: object[] = [],
+    is_base_in_ml = false,
+  ) => ({ id, name, barcodes: [], label: { is_base_in_ml, per_100 }, units });
+  const unit = (id: string, name: string, amount_in_base: number) => ({
     id,
     name,
-    perG,
-    ...(units && { units }),
+    amount_in_base,
   });
-  const drink = (id: string, name: string, perMl: object, units?: object[]) => ({
+  const ing = (food_id: string, amount: number, unit_id?: string) => ({
+    food_id,
+    ...(unit_id && { unit_id }),
+    amount,
+  });
+  const meal = (id: string, consumed_at: number, ingredients: object[]) => ({
     id,
-    name,
-    perMl,
-    ...(units && { units }),
+    consumed_at,
+    ingredients,
   });
-  const ing = (food: string, amount: number, unit = 'g') => ({ amount, food, unit });
   return {
-    goals: [
-      { perDay: { kcal: 2000, protein: 150, water: 2000 }, setAt: '2026-11-01T18:20:05.114Z' },
-    ],
-    meals: [
-      { consumedAt: at(7, 40), id: 'm1', ingredients: [ing('oats', 1, 'u-bowl')] },
-      { consumedAt: at(8, 10), id: 'm2', ingredients: [ing('coffee', 1, 'u-mug')] },
+    foods: [
+      food(
+        'banana',
+        'banana',
+        { kcal: 89, protein_g: 1.1, fat_g: 0.3, carbs_g: 23, fiber_g: 2.6 },
+        [unit('u-banana', 'piece', 120), { ...unit('u-half', 'half', 60), deleted_at: at(6, 0) }],
+      ),
+      food('chicken', 'chicken breast', { kcal: 110, protein_g: 23, fat_g: 1.5 }),
+      food(
+        'coffee',
+        'coffee',
+        { kcal: 2, protein_g: 0.1, water_ml: 99 },
+        [unit('u-mug', 'mug', 300)],
+        true,
+      ),
+      food('egg', 'egg', { kcal: 143, protein_g: 12.6, fat_g: 9.5, carbs_g: 0.7 }, [
+        unit('u-egg', 'piece', 60),
+      ]),
       {
-        consumedAt: at(10, 30),
-        id: 'm3',
-        ingredients: [ing('banana', 1, 'u-banana'), ing('water', 330, 'ml')],
+        ...food('granola', 'granola', { kcal: 450, protein_g: 10, fat_g: 15, carbs_g: 65 }),
+        deleted_at: at(6, 0),
       },
-      {
-        consumedAt: at(13, 0),
-        id: 'm4',
-        ingredients: [ing('chicken', 180), ing('rice', 250), ing('oil', 1, 'u-tbsp')],
-      },
-      { consumedAt: at(15, 5), id: 'm5', ingredients: [ing('water', 500, 'ml')] },
-      { consumedAt: at(16, 20), id: 'm6', ingredients: [ing('skyr', 200)] },
-    ],
-    products: [
-      p('banana', 'banana', { carbs: 0.23, fat: 0.003, kcal: 0.89, protein: 0.011 }, [
-        { g: 120, id: 'u-banana', name: 'piece' },
-      ]),
-      p('chicken', 'chicken breast', { fat: 0.015, kcal: 1.1, protein: 0.23 }),
-      drink('coffee', 'coffee', { kcal: 0.02, protein: 0.001, water: 0.99 }, [
-        { id: 'u-mug', ml: 300, name: 'mug' },
-      ]),
-      p('egg', 'egg', { carbs: 0.007, fat: 0.095, kcal: 1.43, protein: 0.126 }, [
-        { g: 60, id: 'u-egg', name: 'piece' },
-      ]),
-      p('flakes', 'oat flakes', { carbs: 0.59, fat: 0.07, kcal: 3.7, protein: 0.13 }),
-      p('honey', 'honey', { carbs: 0.82, kcal: 3.04 }, [{ g: 7, id: 'u-tsp', name: 'tsp' }]),
-      drink(
+      food('honey', 'honey', { kcal: 304, carbs_g: 82 }, [unit('u-tsp', 'tsp', 7)]),
+      food(
         'milk',
         'milk 1.5%',
-        { carbs: 0.049, fat: 0.015, kcal: 0.47, protein: 0.034, water: 0.88 },
-        [{ id: 'u-cup', ml: 250, name: 'cup' }],
+        { kcal: 47, protein_g: 3.4, fat_g: 1.5, carbs_g: 4.9, water_ml: 88 },
+        [unit('u-cup', 'cup', 250)],
+        true,
       ),
-      p('oil', 'olive oil', { fat: 1, kcal: 8.84 }, [{ g: 13, id: 'u-tbsp', name: 'tbsp' }]),
-      p('rice', 'basmati rice, cooked', { carbs: 0.28, fat: 0.003, kcal: 1.3, protein: 0.027 }),
-      p('skyr', 'skyr natural', { carbs: 0.04, fat: 0.002, kcal: 0.63, protein: 0.11 }),
-      { id: 'water', name: 'water', perG: { water: 1 }, perMl: { water: 1 } },
+      food(
+        'oats',
+        'oats with honey',
+        { kcal: 114, protein_g: 5.2, fat_g: 2.5, carbs_g: 17.6, fiber_g: 2, water_ml: 70 },
+        [unit('u-bowl', 'bowl', 320)],
+      ),
+      food('oil', 'olive oil', { kcal: 884, fat_g: 100 }, [unit('u-tbsp', 'tbsp', 13)]),
+      food('rice', 'basmati rice, cooked', {
+        kcal: 130,
+        protein_g: 2.7,
+        fat_g: 0.3,
+        carbs_g: 28,
+        fiber_g: 0.4,
+      }),
+      food('skyr', 'skyr natural', { kcal: 63, protein_g: 11, fat_g: 0.2, carbs_g: 4 }),
+      food('water', 'water', { water_ml: 100 }, [], true),
     ],
-    recipes: [
-      {
-        id: 'oats',
-        ingredients: [ing('flakes', 60), ing('milk', 1, 'u-cup'), ing('honey', 1, 'u-tsp')],
-        name: 'oats with honey',
-        units: [{ id: 'u-bowl', makes: 1, name: 'bowl' }],
-      },
+    meals: [
+      meal('m1', at(7, 40), [ing('oats', 1, 'u-bowl')]),
+      meal('m2', at(8, 10), [ing('coffee', 1, 'u-mug')]),
+      meal('m3', at(10, 30), [ing('banana', 1, 'u-banana'), ing('water', 330)]),
+      meal('m4', at(13, 0), [ing('chicken', 180), ing('rice', 250), ing('oil', 1, 'u-tbsp')]),
+      meal('m5', at(15, 5), [ing('water', 500)]),
+      meal('m6', at(16, 20), [ing('skyr', 200), ing('granola', 40)]),
     ],
-    settings: {
-      quickButtons: [{ amount: 250, food: 'water', label: '💧', unit: 'ml' }, { label: '🍽️' }],
+    goals: {
+      at_least: { protein_g: 150, fiber_g: 30, water_ml: 2000 },
+      at_most: { kcal: 2000 },
     },
-    version: 'kcal 0.2.0',
+    preferences: {
+      quick_buttons: [
+        { label: '💧', ingredient: { food_id: 'water', amount: 250 } },
+        { label: '🍽️' },
+      ],
+    },
   };
 }
 
-/** A page whose app starts with the sample day saved (only on the first load of a test). */
+/**
+ * Runs in the page: puts `data` in the database `kcal`, in place of what is there. The app
+ * made the database (and its schema) on its first start.
+ */
+export function seedDatabase(page: Page, data: ReturnType<typeof sampleData>): Promise<void> {
+  return page.evaluate(
+    (data) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('kcal');
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const stores = ['foods', 'meals', 'goals', 'preferences'];
+          const tx = db.transaction(stores, 'readwrite');
+          for (const name of stores) tx.objectStore(name).clear();
+          for (const f of data.foods) tx.objectStore('foods').put(f);
+          for (const m of data.meals) tx.objectStore('meals').put(m);
+          tx.objectStore('goals').put(data.goals, 'record');
+          tx.objectStore('preferences').put(data.preferences, 'record');
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    data,
+  );
+}
+
+/**
+ * A page whose app has the sample day saved: the app starts once (it makes the database), the
+ * data goes in, and the test then opens the screen it needs.
+ */
 export const test = base.extend<{ seeded: Page }>({
   seeded: async ({ page }, use) => {
-    await page.addInitScript((doc) => {
-      if (!sessionStorage.getItem('seeded')) {
-        localStorage.setItem('kcal', JSON.stringify(doc));
-        sessionStorage.setItem('seeded', '1');
-      }
-    }, sampleDocument(new Date()));
+    await page.goto('#/menu');
+    await expect(page.getByRole('heading', { name: 'Menu' })).toBeVisible();
+    await seedDatabase(page, sampleData(new Date()));
     await use(page);
   },
 });
