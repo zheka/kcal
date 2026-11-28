@@ -287,6 +287,16 @@ describe('foods made for the meal', () => {
     click('Add unit');
     expect(screen.getByRole('option', { name: 'l (new)' })).toBeTruthy();
   });
+
+  it('a unit called g or ml is a warning too', async () => {
+    await compose('/new-meal');
+    fireEvent.click(within(screen.getByLabelText('Foods')).getByText('egg'));
+    fireEvent.change(screen.getByLabelText('Unit of egg'), { target: { value: '__new__' } });
+    type('New unit name', 'ML');
+    type('New unit size', '5');
+    click('Add unit');
+    expect(screen.getByText('g and ml are the base units: use another name')).toBeTruthy();
+  });
 });
 
 describe('a scan in the meal', () => {

@@ -118,8 +118,9 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
   - × on a stored unit sets `deleted_at`: the unit goes to the deleted lines. × on a unit that
     this draft added removes it. × works also on a unit that meals use: they show "(deleted)
     slice".
-  - The size must be more than 0: the form does not save without it. An empty name, or one
-    that repeats among the live units, gets a warning, as other names do.
+  - The size must be more than 0: the form does not save without it. An empty name, `g` or
+    `ml` (any case), or a name that repeats among the live units, gets a warning, as other
+    names do.
 - **Barcodes** show as small links to Open Food Facts (`4006040007017 ↗`), each with × to
   detach it. They come only from a scan (below). Each food form has the scan button.
 - **No recipes:** `RecipeForm` goes, and the recipe parts of the picker and the ingredient

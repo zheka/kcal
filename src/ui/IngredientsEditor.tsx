@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { BASES } from '../config';
 import { foodsByRecency, pickIngredient, scanMatch } from '../core/foods';
 import { roundStored } from '../core/decimal';
 import { formatNutrientValue, parseNumber } from '../core/format';
@@ -203,13 +204,14 @@ function NewUnitForm({
     if (size === null || size <= 0) {
       return setMessage({ text: `Add the size in ${food.base}: more than 0`, warning: false });
     }
-    // The base unit too: a unit "g" repeats it.
-    const live = food.units.filter((u) => !u.deleted || u.id === undefined);
+    const live = food.units.filter((u) => u.id !== undefined && !u.deleted);
     const warning = !unitName
       ? 'No name: it shows as the food’s name'
-      : live.some((u) => nameKey(u.name) === nameKey(unitName))
-        ? 'Another unit has this name'
-        : '';
+      : BASES.some((b) => b === nameKey(unitName))
+        ? 'g and ml are the base units: use another name'
+        : live.some((u) => nameKey(u.name) === nameKey(unitName))
+          ? 'Another unit has this name'
+          : '';
     if (warning && warned !== unitName) {
       setWarned(unitName);
       return setMessage({ text: warning, warning: true });

@@ -1,8 +1,8 @@
 # kcal
 
-A personal nutrition tracker: compose each meal from products and recipes while a chart shows
-how it moves the day towards its goals (kcal, protein, …), then save it. Offline-first PWA;
-all data stays on the device (`localStorage`).
+A personal nutrition tracker: compose each meal from foods while a chart shows how it moves
+the day towards its goals (kcal, protein, …), then save it. Offline-first PWA; all data stays
+on the device (IndexedDB).
 
 Live: https://zheka.github.io/kcal/
 
@@ -35,27 +35,30 @@ npm run preview    # serve dist/ at http://localhost:4280/kcal/ (offline mode, u
 src/
   config.ts       what the app tracks: nutrients, g and ml
   core/           pure logic: no DOM, storage or Preact
-    types.ts        the stored data (docs/backup-format.md): products, recipes, meals, goals
-    nutrition.ts    the in-memory food table (derived, exact quantities), meal and day totals
+    types.ts        the stored data of 0.3 (docs/storage.md): foods, meals, goals, preferences
+    validate.ts     the checks of the stored data: shapes, kept units, parents
     canonical.ts    canonical order and JSON: the same data always gives the same file
-    validate.ts     integrity checks for saved data and imports
+    version.ts      format versions: compatible, older, newer
+    nutrition.ts    the in-memory food table (derived, exact quantities), meal and day totals
     decimal.ts      rounding stored numbers to 3 decimals, exact thousandths
-    goals.ts        goals that apply to a day, saving goals (append-only)
-    change.ts       changes shaped like the data: applying and merging them
-    pending.ts      foods a meal or recipe created or changed, saved with it
+    goals.ts        goals at least and at most, and how a day meets them
+    foods.ts        picking foods, chip order, scan matches
     meals.ts        meal times (UTC, minute edits), macro split
-    foods.ts        picking foods, chip order, usages, ids
-    units.ts        product units, converting label values to per g or per ml
+    foodDraft.ts    the food form's draft: read into a food, errors and warnings
+    mealDraft.ts    the meal composer's draft: rows, new foods and added units
+    merge.ts        the 3-way merge after a conflict
     text.ts         cleaning names
     time.ts         UTC timestamps and local dates and minutes
     format.ts       reading typed numbers, formatting amounts
   data/
-    backup.ts       versioned document, strict import, backup export
-    storage.ts      saved data in localStorage, checked on load
-  state/
-    store.ts        app state (signals): stored data and derived tables; applies every change
-  ui/             Preact components: screens, forms, the ingredient editor
+    store.ts        the IndexedDB database `kcal`: read, apply, import, export, reset
+    settings.ts     device settings (the database `kcal-settings`): the Gemini keys
+    backup.ts       the backup file: versioned, strict import
+    openFoodFacts.ts  barcode lookups
+  ui/             Preact components: screens, forms, the app shell
     router.ts       hash routes, back navigation
+    snapshot.ts     how a screen reads its data
+    save.tsx        the save of each form: conflicts and failures
   pwa.ts          service worker registration
   lab/            AI experiments, apart from the app (see Lab below)
   **/*.test.ts(x) tests next to the code they test (run in Europe/Berlin time)

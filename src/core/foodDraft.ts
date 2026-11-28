@@ -1,4 +1,4 @@
-import { GRAMS, MILLILITRES, NUTRIENTS, type Base, type Nutrient } from '../config';
+import { BASES, GRAMS, MILLILITRES, NUTRIENTS, type Base, type Nutrient } from '../config';
 import { roundStored } from './decimal';
 import { formatNumber, parseNumber } from './format';
 import { cleanText, nameKey } from './text';
@@ -211,7 +211,7 @@ export function readDraft(draft: FoodDraft, others: readonly Food[]): DraftCheck
   if (per === undefined) errors.set('basis', 'Check the amount');
 
   const base = baseName(draft.isMl);
-  const names = new Set<string>([base]);
+  const names = new Set<string>();
   const units: FoodUnit[] = [];
   for (const u of draft.units) {
     const stored = draft.old?.units.find((s) => s.id === u.id);
@@ -226,6 +226,8 @@ export function readDraft(draft: FoodDraft, others: readonly Food[]): DraftCheck
       const key = `unit.${u.id}`;
       if (size === undefined) errors.set(key, `Add the size in ${base}: more than 0`);
       if (!unitName) warnings.set(key, 'No name: it shows as the food’s name');
+      else if (BASES.some((b) => nameKey(b) === nameKey(unitName)))
+        warnings.set(key, 'g and ml are the base units: use another name');
       else if (names.has(nameKey(unitName))) warnings.set(key, 'Another unit has this name');
       names.add(nameKey(unitName));
     }

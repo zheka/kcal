@@ -58,11 +58,10 @@ describe('the draft of a food', () => {
   });
 
   it('warns about an empty name or one that another live food has; saves all the same', () => {
-    const gone = { ...food('skyr', { kcal: 1 }), id: 'f:old', deleted_at: 1 };
+    const live = { ...food('skyr', { kcal: 1 }), id: 'f:old' };
+    const gone = { ...live, deleted_at: 1 };
     const draft = values(newFoodDraft('f:new', { name: ' Skyr ' }), { kcal: '63' });
     expect(readDraft(draft, [gone]).warnings).toEqual(new Map());
-    const live = { ...gone };
-    delete live.deleted_at;
     const check = readDraft(draft, [live]);
     expect(check.warnings).toEqual(new Map([['name', 'Another food has this name']]));
     expect(check.food!.name).toBe('Skyr');
@@ -84,11 +83,12 @@ describe('units in the draft', () => {
     units: [...draft.units, { id: `u:${name}`, name, sizeText }],
   });
 
-  it('needs a size more than 0; warns about an empty name or one that repeats', () => {
+  it('needs a size more than 0; warns about an empty name, g or ml, or one that repeats', () => {
     let draft = added(foodDraft(egg), 'M', '0');
     draft = added(draft, 'l', '70');
     draft = added(draft, '', '50');
     draft = added(draft, 'G', '1');
+    draft = added(draft, ' ml ', '1');
     const check = readDraft(draft, []);
     expect(check.food).toBeUndefined();
     expect(check.errors).toEqual(new Map([['unit.u:M', 'Add the size in g: more than 0']]));
@@ -96,7 +96,8 @@ describe('units in the draft', () => {
       new Map([
         ['unit.u:l', 'Another unit has this name'],
         ['unit.u:', 'No name: it shows as the food’s name'],
-        ['unit.u:G', 'Another unit has this name'],
+        ['unit.u:G', 'g and ml are the base units: use another name'],
+        ['unit.u: ml ', 'g and ml are the base units: use another name'],
       ]),
     );
     const m = { ...draft.units[1]!, sizeText: '50,5' };
