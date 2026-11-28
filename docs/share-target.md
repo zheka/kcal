@@ -79,7 +79,7 @@ with that prefix.
    sharing", OK), an element of its own on `document.body`. `App` and its screens don't change.
    A little style in `style.css`.
 5. **Tests**
-   - unit: taking the inbox (one take gets it, the next nothing; old records dropped);
+   - unit: taking the inbox (one take gets it, the next nothing);
    - e2e, in `pwa.spec.ts` with the real worker: once it controls the page, submit a
      `<form method=post enctype=multipart/form-data action=share>` with a known file and text
      (a navigation POST, as Android makes); expect the popup with the right count at `/kcal/#/`,
@@ -90,6 +90,9 @@ with that prefix.
    text from Chrome, check the counts, screenshot at 412×915.
 
 ## Later: what was shared decides the form
+
+This section uses the 0.2 names (products, `validate.ts`, the 0.2 forms). Rewrite it when the
+0.3 forms exist.
 
 The worker stays dumb: it stores `{ at, title, text, url, files: Blob[] }` and redirects; it
 can't reach the app's code, and it is the slowest part to update. `share.ts` classifies a
@@ -110,15 +113,15 @@ share (plain code, tested in jsdom) and routes it:
   with `keepDraft` under the new meal's key, then its route; the composer reopens it as if left
   and come back.
 
-Either way a share lands as an **unsaved form**: nothing is stored until Save. When the inbox
-record is deleted is open (storage.md, Open).
+Either way a share lands as an **unsaved form**: nothing is stored until Save. The inbox record
+is deleted when the app takes it (storage.md).
 
 ## Open
 
 - **A form open when a share comes is lost.** Drafts live in memory and a share reloads the
   page. Acceptable for the debugging build. Options: accept it (sharing is mostly from the day
   screen); keep drafts in `sessionStorage`, which also survives Android killing the app in the
-  background (preferred); `launch_handler` `focus-existing` with `launchQueue`, which avoids the
+  background, and keeps a taken share over a reload (preferred); `launch_handler` `focus-existing` with `launchQueue`, which avoids the
   reload but probably doesn't deliver a POST's body on Android (to check first).
 - **A share while a form is open**, once drafts survive: ask to replace it, or open a form of its
   own.
