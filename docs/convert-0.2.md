@@ -13,8 +13,9 @@ document.
 - **Values:** per 1 become `per_100`. Each key gets its unit: `protein` becomes `protein_g`,
   and so on, with `water` becoming `water_ml`. `barcode` becomes `barcodes: [barcode]`.
 - **Units:** a product unit goes, with its id, to the food of its base.
-- **Ingredients:** `{food, unit, amount}` becomes `{unit_id, amount}`. With `g` or `ml`, the
-  `unit_id` is the id of the food in that base. Quick buttons are converted in the same way.
+- **Ingredients:** `{food, unit, amount}` becomes `{food_id, unit_id, amount}`, with the food
+  of the unit's base; with `g` or `ml`, it has no `unit_id`. A quick button becomes
+  `{label, ingredient}`, or `{label}` without a food.
 - **Goals:** the latest goal set becomes `goals`. A 0.2 goal has no direction: kcal, fat and
   carbs go to `at_most`; protein, fiber and water go to `at_least`.
 - **Other fields** become snake_case (`consumedAt` becomes `consumed_at`).
