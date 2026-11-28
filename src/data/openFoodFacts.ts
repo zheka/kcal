@@ -1,10 +1,10 @@
-import type { NutrientValues } from '../core/types.ts';
+import type { Nutrients } from '../core/types.ts';
 import { cleanText, nameKey } from '../core/text.ts';
 import { withRetries } from './retry.ts';
 
 /**
  * Looking up a scanned barcode on Open Food Facts (https://world.openfoodfacts.org), the free
- * open database of food products. Only the barcode is sent. The result fills the product form
+ * open database of food products. Only the barcode is sent. The result fills the food form
  * (nothing is stored until the user saves), and the lab sends it to the model as it is.
  */
 
@@ -39,7 +39,7 @@ export interface ScannedProductData {
   /** A drink: values per 100 ml, serving in ml. */
   liquid: boolean;
   /** Label values per 100 g (or 100 ml); only those the database gives. */
-  per100: NutrientValues;
+  per100: Nutrients;
 }
 
 export type LookupResult =
@@ -166,10 +166,13 @@ export function parseProduct(json: unknown, code: string, language?: string): Lo
   return { kind: 'found', data };
 }
 
-/** The label values we track, per 100 g or ml: kcal (from kJ when only that is given), macros. */
-function per100(nutriments: Record<string, unknown>): NutrientValues {
+/**
+ * The label values we track, per 100 g or ml: kcal (from kJ when only that is given), the
+ * macros and fiber. Open Food Facts gives no water.
+ */
+function per100(nutriments: Record<string, unknown>): Nutrients {
   const get = (key: string) => number(nutriments[key]);
-  const values: NutrientValues = {};
+  const values: Nutrients = {};
   const kcal = get('energy-kcal_100g');
   const kj = get('energy-kj_100g') ?? get('energy_100g');
   if (kcal !== undefined) values.kcal = kcal;
@@ -177,9 +180,11 @@ function per100(nutriments: Record<string, unknown>): NutrientValues {
   const protein = get('proteins_100g');
   const fat = get('fat_100g');
   const carbs = get('carbohydrates_100g');
-  if (protein !== undefined) values.protein = protein;
-  if (fat !== undefined) values.fat = fat;
-  if (carbs !== undefined) values.carbs = carbs;
+  const fiber = get('fiber_100g');
+  if (protein !== undefined) values.protein_g = protein;
+  if (fat !== undefined) values.fat_g = fat;
+  if (carbs !== undefined) values.carbs_g = carbs;
+  if (fiber !== undefined) values.fiber_g = fiber;
   return values;
 }
 
@@ -189,7 +194,7 @@ function number(v: unknown): number | undefined {
 }
 
 /**
- * A name for the product form: the name in `language` (else the product's own) with its first
+ * A name for the food form: the name in `language` (else the product's own) with its first
  * brand, e.g. "Skyr Natur (Arla)"; empty when the database has neither.
  */
 export function formName(data: ScannedProductData, language?: string): string {

@@ -76,7 +76,11 @@ export type ScanMatch =
 
 /** No food: a new one; one live food: that one; else (more, or only deleted ones): a choice. */
 export function scanMatch(table: FoodTable, barcode: string): ScanMatch {
-  const foods = foodsWithBarcode(table, barcode);
+  return matchOf(foodsWithBarcode(table, barcode));
+}
+
+/** The match of the foods that a scan found (live first). */
+export function matchOf(foods: FoodEntry[]): ScanMatch {
   if (foods.length === 0) return { kind: 'none' };
   if (foods.length === 1 && !foods[0]!.deleted) return { kind: 'one', food: foods[0]! };
   return { kind: 'choose', foods };

@@ -23,6 +23,7 @@ const skyr = {
       fat_100g: 0.2,
       carbohydrates_100g: 4,
       sugars_100g: 4,
+      fiber_100g: 0.5,
     },
     // returned though not asked for: left out
     nutriments_estimated: { calcium_100g: 0.1 },
@@ -48,7 +49,7 @@ describe('parseProduct', () => {
       servingSize: '150 g',
       serving: 150,
       liquid: false,
-      per100: { kcal: 63, protein: 11, fat: 0.2, carbs: 4 },
+      per100: { kcal: 63, protein_g: 11, fat_g: 0.2, carbs_g: 4, fiber_g: 0.5 },
     });
   });
 
