@@ -326,7 +326,7 @@ screen stays about today.)_
 A static PWA with no server (see UI rendering for the choice of Preact):
 
 - **TypeScript + Vite**; one-way data flow (a form → `apply` → the screen reads again; see
-  [storage.md](storage.md)).
+  [ui-0.3.md](ui-0.3.md)).
 - **Preact + `@preact/signals`** for views, written as JSX components.
 - `src/core/` pure logic (units, nutrient maths, recipes, goals, integrity checks), no DOM,
   storage or Preact; `src/data/` storage, backup and exports; `src/ui/` components. Charts are
@@ -339,8 +339,10 @@ A static PWA with no server (see UI rendering for the choice of Preact):
 
 ### Stored data
 
-The data model, each write and read, the checks, the damaged screen and the backup are in
-[storage.md](storage.md). Moves between data models: [convert.md](convert.md).
+The data model, each write and read, the checks and the failures are in
+[storage.md](storage.md); the backup file in [backup-format.md](backup-format.md); how the 0.3
+screens read and save, and the failure screens, in [ui-0.3.md](ui-0.3.md). Moves between data
+models: [convert.md](convert.md).
 
 **Three forms of the data** (agreed, the guiding principle):
 
@@ -381,7 +383,7 @@ Agreed: **Preact** from the start.
   with a live chart), product and recipe forms with unit selectors, the goals form, stats.
   Writing each screen as a function of the data avoids hand-written DOM syncing, which is
   where bugs would come from, and typing in an amount never loses focus.
-- How a screen gets its data: [storage.md](storage.md#reads).
+- How a screen gets its data: [ui-0.3.md](ui-0.3.md).
 - `src/core/` stays framework-free: the signals wrap plain functions, which are tested
   without Preact.
 

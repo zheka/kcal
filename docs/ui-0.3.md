@@ -13,11 +13,22 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
   its snapshot. Values from the snapshot (units, food table, totals) are functions in
   `src/core`, calculated once for each snapshot. Signals keep only UI state (the router,
   drafts), not data.
-- **`useSnapshot`** keeps the last snapshot while it reads again, so a screen does not flash.
-  It ignores a read that ends after a newer one, or after the screen closes.
+- **A screen reads when it opens**, and holds its snapshot. The day screen reads its day. The
+  meal form reads from 30 days ago (recent foods, last amounts), or from the day of an older
+  meal.
+- **A screen reads again when the page becomes visible** (`visibilitychange`): an app resumed
+  the next day shows what other windows wrote. A form reads again too, but keeps its `old` and
+  its draft: only what it shows around the draft changes, and Save gives `conflict` if the
+  data changed. A screen that stays after a save calls `reload`.
+- **`useSnapshot(range): { snapshot?, failure?, reload() }`** keeps the last snapshot while it
+  reads again, so a screen does not flash. It ignores a read that ends after a newer one, or
+  after the screen closes.
 - **The first read** of a screen shows nothing until it ends (some milliseconds). No spinner.
+- **A form** copies `old` from its snapshot, and keeps the draft in memory
+  (`src/ui/drafts.ts`) until Save, or until the form closes. Save sends `apply(old, draft)`.
 - **One save helper** for all forms: it waits for `apply`, then goes back on `ok`, opens the
-  conflict popup on `conflict`, and shows the message on another failure.
+  conflict popup on `conflict`, and shows the message on another failure (`storage`,
+  `unexpected`: the form keeps its draft).
 - **Why:** one source of truth (the database), no cache to keep fresh, and the cost of a read
   stays the same as the data grows. The port changes each screen for the model, so the change
   of data access costs little more. `src/state/store.ts` and `src/core/change.ts` go.
@@ -27,8 +38,14 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 - **Conflicts:** a popup, "Changed in another window", with **Use theirs** (the form opens
   again from the new snapshot) and **Save mine** (`apply` again, with the new snapshot as
   `old`). One popup for all entities of the save.
-- **Failures:** the full screens of [storage.md](storage.md#start-and-failures): "Update app"
-  (`newer`), the message and "Try again" (`unavailable`), and the damaged screen.
+- **Failures:** on the first `newer` or `unavailable`, `App` shows a full screen: "Update
+  app", or the message and "Try again". Both reload the page. On `damaged`, a full screen says
+  that the data is damaged, with "Download data" (export, as stored), "Import a backup",
+  "Delete all data" (reset) and "Try again". It does not list the problems: the user cannot
+  fix them. A failure of the settings shows only on the screen that needs the setting.
+- **Names:** the forms trim names and labels, and warn about an empty name or one that
+  repeats. The store takes any string.
+- **Pickers** show the base unit first, then the named units in their order.
 - **Goals in the chart:** a line at the minimum and a line at the maximum, if given. No band,
   no red, no part that shows what remains. The label shows the numbers: `≥ 120 g`, `≤ 2000`,
   `150–250 g`, `no goal`.

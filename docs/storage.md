@@ -10,7 +10,6 @@ This document is the design of all data that kcal keeps in the browser. Status (
 | Stored data        | IndexedDB `kcal`: `foods`, `meals`, `goals`, `preferences` | yes         | app windows          |
 | Device settings    | IndexedDB `kcal-settings`: `settings` (API keys too)       | no          | app windows          |
 | Shares (the inbox) | IndexedDB `kcal-share`: `inbox`                            | no          | service worker, app  |
-| Unsaved forms      | memory (`src/ui/drafts.ts`)                                | no          | one window           |
 | Lab data           | IndexedDB `kcal-lab-*`                                     | no          | lab pages            |
 | App files          | Cache Storage (Workbox precache)                           | no          | service worker       |
 | Old stored data    | `localStorage` key `kcal`: not read (see `convert.md`)     | —           | versions up to 0.2.x |
@@ -20,7 +19,7 @@ free space.
 
 ## Rules
 
-1. **The database is the truth.** A screen shows a snapshot of it. An old snapshot can give a
+1. **The database is the truth.** A caller holds a snapshot of it. An old snapshot can give a
    conflict, not bad data. A read never writes, and checks what it gives.
 2. **Each write is one IndexedDB transaction.** No other writer comes between its reads and
    its writes. The code in it is synchronous: it waits only for IndexedDB requests.
@@ -29,9 +28,9 @@ free space.
 4. **A child needs its parent:** ingredient → food (and its unit). A parent edit never makes
    a child invalid. Thus, each check is local: it reads the entity and its parents.
 5. **The user does not delete records.** A delete sets `deleted_at`. For the store, a deleted
-   record is an ordinary record: only the screens (and later the garbage collection) treat it
+   record is an ordinary record: only its callers (and later the garbage collection) treat it
    as deleted.
-6. **Nothing throws to the screens.** Each call gives a result. The store has no signals.
+6. **Nothing throws to the callers.** Each call gives a result. The store has no signals.
 
 ## The data
 
@@ -57,7 +56,7 @@ Food:
   name: string
   barcodes: [string]
   label: NutritionLabel
-  units: [FoodUnit]        # named units, in picker order, after the base
+  units: [FoodUnit]        # named units, in their order (the order is data)
   deleted_at?: number
 
 FoodUnit:
@@ -101,21 +100,17 @@ QuickButton:
 - **The base unit** is not stored and has no id: an ingredient without `unit_id` is in it. It
   is `g` or `ml` (from the label), with size 1. It is not edited or deleted.
 - **Food units** are for amounts that repeat (a slice, an egg L, a cup). Anything else is in
-  g or ml. A unit is live: a new size changes each meal in it, as the label does. A new food
-  has no named units. A picker shows the base unit first, then the named units in their
-  order.
+  g or ml. A unit is live: a new size changes each meal in it, as the label does.
 - **A unit stays.** An edit never removes a unit from its food or changes its id; a delete
   sets `deleted_at`. Thus, each `unit_id` resolves.
-- **Names are for the screens.** The store does not check names and labels (of foods, units
-  and quick buttons): any string is valid, `""` too. The forms trim them, and warn about an
-  empty name or one that repeats.
+- **Names are free text.** The store does not check names and labels (of foods, units and
+  quick buttons): any string is valid, `""` too.
 - **Shapes:** a record has only the fields of its type, each of its type. Each number is
   finite (not `NaN` or `Infinity`), and each time is a safe integer
   (`Number.isSafeInteger`). Each amount is more than 0: `amount` and `amount_in_base`. A meal
   can have no ingredients. The store keeps each number as given: precision and rounding are
-  for the screens.
-- **Nothing is unique but ids.** Names, barcodes, and foods in a meal can repeat. A scan that
-  finds two foods shows both.
+  for the callers.
+- **Nothing is unique but ids.** Names, barcodes, and foods in a meal can repeat.
 - **Nutrients:** each value is 0 or more, or not given. A new nutrient is a new optional
   field (a patch: older records do not have it). Removing a nutrient is not compatible: a new
   minor, and a move (`convert.md`).
@@ -142,48 +137,38 @@ In one transaction, `apply`:
    keeps each stored unit and its id. If a check fails: `invalid`.
 4. Writes `new`.
 
-**The loop.** A form is a screen: it reads its own snapshot when it opens, and copies `old` from
-it. It keeps the draft in memory until Save, or until the form closes. Save sends
-`apply(old, draft)`. After `ok`, the form goes back, and the screen reads again (a screen that
-stays calls `reload`). A `conflict` gives the ids of the entities that failed, by kind
-(`foods: [f1, f2]`, `meals: [m3]`, `goals`, `preferences`). The form reads again and highlights
-them. The user keeps the draft (a new `apply`, with the new snapshot as `old`) or takes the
-stored state.
+**A conflict** gives the ids of the entities that failed, by kind (`foods: [f1, f2]`,
+`meals: [m3]`, `goals`, `preferences`). A new `apply` with a new snapshot as `old` writes over
+the stored state.
 
 **Deleted records** stay; an undelete removes `deleted_at`. A new ingredient may use a deleted
-food or unit (a form opened before the delete). A unit is deleted if it or its food is. The screens
-decide how to show deleted records.
+food or unit (a change made from a snapshot older than the delete). A unit is deleted if it or
+its food is. The callers decide how to show deleted records.
 
 ## Global operations
 
 Each is one transaction on all stores of `kcal`.
 
-- **Import:** checks all records, clears the stores, writes the records. `src/data/backup.ts`
-  reads the file first (`backup-format.md`).
+- **Import:** checks all records, clears the stores, writes the records.
 - **Reset** ("Delete all data"): clears the stores and writes fresh data: water (in ml), no
   goals (`at_least` and `at_most` are `{}`), and preferences with a quick button for 250 ml of
   water and an empty quick button.
 - **Export** gives every record as stored, without the check. Thus, damaged data can be
-  downloaded too. `backup.ts` writes the file from the records.
+  exported too.
 
 ## Reads
 
 A read is one read-only transaction. It gives a **snapshot**: the whole library and the meals
 of a range. Thus, each reference in it resolves.
 
-- **Deleted records are in it**, as stored (rule 5): the screens deal with them.
+- **Deleted records are in it**, as stored (rule 5): the callers deal with them.
 - **The range** is two times (`since` included, `until` not); an omitted end is open. A time
-  that is not a safe integer gives `invalid`. The day screen reads its day. The meal form
-  reads from 30 days ago (recent foods, last amounts), or from the day of an older meal.
-- The store keeps no data. A screen reads when it opens, and holds its snapshot. Another
-  window's write shows after the next read here; a write from an old snapshot gets `conflict`.
-- **A screen reads again when the page becomes visible** (`visibilitychange`, in
-  `useSnapshot`): an app resumed the next day shows what other windows wrote. A form reads
-  again too, but keeps its `old` and its draft: only what it shows around the draft changes,
-  and Save gives `conflict` if the data changed.
+  that is not a safe integer gives `invalid`.
+- **The store keeps no data.** A caller holds its snapshot. Another window's write shows in
+  the next read; a write from an old snapshot gets `conflict`.
 - **A read checks its snapshot** with the checks of `apply` steps 2 and 3, as import does.
   Only the snapshot: the library and the meals of the range. If a check fails:
-  `damaged`. Thus, the screens get only valid data.
+  `damaged`. Thus, the callers get only valid data.
 - Values from a snapshot (the units of each food, the food table, totals) are functions in
   `src/core`, calculated once for each snapshot (cached by it). The store gives only the
   records.
@@ -210,19 +195,16 @@ Calls wait for the start.
 - `newer`: the open fails with `VersionError`, or a newer tab sends `versionchange`. The
   database closes its connection at once, so the other tab can upgrade.
 - `unavailable`: the open fails, or the browser closes the connection.
-- After this, each call gives that reason. On the first such result, `App` shows a full
-  screen: "Update app", or the message and "Try again". Both reload the page.
+- After `newer` or `unavailable`, each call gives that reason.
 - `storage`: a write fails, for example the disk is full (`QuotaExceededError`). Nothing is
-  written. The form keeps its draft and shows the message.
-- `unexpected`: any other error, a bug. The call shows the message, and nothing is written.
-- `storage` and `unexpected` are for one call: no full screen, and the next call can work.
+  written.
+- `unexpected`: any other error, a bug. Nothing is written.
+- `storage` and `unexpected` are for one call: the next call can work.
 - `damaged`: the database is older and not compatible, or a read finds data that fails the
-  check. `App` shows a full screen: the data is damaged, with "Download data" (export, as
-  stored), "Import a backup", "Delete all data" (reset) and "Try again". It does not list the
-  problems: the user cannot fix them.
+  check. Export, import and reset still work.
 - **On an older database**, export opens it at its own version and gives each store as
-  stored; `backup.ts` writes the file with that version. That file is the start of the move.
-  Import first checks the whole file. Only then does it delete the database, create it at
+  stored, with that version. That export is the start of the move. Import first checks all
+  records. Only then does it delete the database, create it at
   this version and write the records. Reset deletes the database and creates it with fresh
   data.
 
@@ -260,11 +242,10 @@ interface Store { // never throws
   exportAll(): Promise<Result<StoredRecords>>; // as stored, not checked
   reset(): Promise<Result>; // global
 }
-function useSnapshot(range: MealRange): { snapshot?: Snapshot; failure?: Failure; reload(): void };
 ```
 
-The backup is `{ exported_at, foods, goals, meals, preferences, version: 'kcal 0.3.0' }`.
-`src/data/backup.ts` writes and reads it (`backup-format.md`). The store does not know the file.
+The store does not read or write files: `importAll` takes records, and `exportAll` gives
+them.
 
 ## Settings
 
@@ -276,8 +257,8 @@ they are in `kcal` and in the backup.
   and reset do not change it. Thus, an API key needs no special rule.
 - **Its schema does not change:** version 1. Thus, a new `kcal` schema does not delete the
   settings.
-- **A failure does not stop the app.** If `kcal-settings` does not open, the screen that needs
-  the setting shows the failure.
+- **A failure is for its call.** If `kcal-settings` does not open, each settings call gives
+  the failure; `kcal` does not depend on it.
 - Its name does not start with `kcal-lab-`: "Clear all lab data" deletes those databases.
 
 <!-- prettier-ignore -->
@@ -290,10 +271,10 @@ interface Settings { // src/data/settings.ts; never throws
 
 ## The inbox
 
-- The share target (`share-target.md`) puts each share in a separate database, `kcal-share`,
-  store `inbox`. Thus, the service worker does not depend on the schema version of `kcal`.
+- **A separate database**, `kcal-share`, store `inbox`, keeps the shares. Its writer, the
+  service worker, thus does not depend on the schema version of `kcal`.
 - **Writers only add** a record for each share. **The app takes the shares** after the start:
-  one transaction reads all records and clears the store. A share opens an unsaved form.
+  one transaction reads all records and clears the store.
 - The inbox (`src/data/inbox.ts`) is the only user of `kcal-share` in the app:
   `take(): Promise<Result<Share[]>>`.
 
@@ -307,6 +288,5 @@ and read rule has a test. E2E: blocked storage.
 
 - **Dish:** a named group of ingredients in a meal. Later.
 - **Garbage collection:** not in the first version; deleted records stay. Later: remove what
-  nothing uses, some days after its delete. It writes foods (to remove units), so a form on
-  such a food gets a `conflict` that shows no change.
-- **Undelete of meals** in the UI. **Totals with values not given** (no `fiber_g`)?
+  nothing uses, some days after its delete. It writes foods (to remove units), so a change
+  from an older snapshot of such a food gets a `conflict` that shows no change.
