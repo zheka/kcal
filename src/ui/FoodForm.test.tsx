@@ -1,20 +1,20 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { canScan, startScan } from '../barcode';
-import { appData, egg } from '../core/testData';
-import type { AppData } from '../core/types';
-import { lookUpBarcode } from '../data/openFoodFacts';
-import { createStore, type Store } from '../state/store';
-import { App } from './App';
-import { clearDrafts } from './drafts';
-import { navigate } from './router';
+import { canScan } from '../barcode';
+import { bread, egg, food, snapshot, unit, water } from '../core/testData';
+import type { Food, Snapshot } from '../core/types';
+import { lookUpBarcode, type LookupResult } from '../data/openFoodFacts';
+import type { Store } from '../data/store';
+import { clearDrafts, keepDraft, loadDraft } from './drafts';
+import { route } from './router';
+import { startApp, storedData } from './testApp';
 
-// The camera and Open Food Facts are replaced: scanning "reads" CODE at once.
-const CODE = '4006040002093';
+// The camera and Open Food Facts are replaced: scanning "reads" `code` at once.
+let code = '4006040002093';
 vi.mock('../barcode', () => ({
   canScan: vi.fn(() => true),
   startScan: vi.fn((_video: HTMLVideoElement, onCode: (code: string) => void) => {
-    queueMicrotask(() => onCode(CODE));
+    queueMicrotask(() => onCode(code));
     return { stop: vi.fn() };
   }),
 }));
@@ -23,213 +23,338 @@ vi.mock('../data/openFoodFacts', async (original) => ({
   lookUpBarcode: vi.fn(),
 }));
 
-let store: Store;
-function start(data: AppData = appData(), path = '/product/new') {
-  store = createStore(data, vi.fn());
-  navigate(path);
-  render(<App store={store} />);
+const skyr: LookupResult = {
+  kind: 'found',
+  data: {
+    code: '4006040002093',
+    names: { de: 'Skyr Natur' },
+    language: 'de',
+    brands: ['Arla'],
+    categories: [],
+    per100: { kcal: 63, protein_g: 11, fat_g: 0.2, carbs_g: 4 },
+    liquid: false,
+  },
+};
+
+const input = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+const type = (label: string, value: string) => fireEvent.input(input(label), { target: { value } });
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+const scan = () => click('Scan barcode');
+/** The form closed after its save: back to the screen that opened it. */
+const closed = () => waitFor(() => expect(route.value.path).toBe('/'));
+const stored = async (store: Store, id: string): Promise<Food | undefined> =>
+  (await storedData(store)).foods.find((f) => f.id === id);
+const data = (foods: Food[] = [water, egg, bread]): Snapshot => ({ ...snapshot(), foods });
+
+async function newFood(foods?: Food[]) {
+  const store = await startApp(data(foods), '/new-food');
+  await screen.findByLabelText('Name');
+  return store;
 }
-const input = (label: string) => screen.getByLabelText(label, { exact: true }) as HTMLInputElement;
-const scan = () => fireEvent.click(screen.getByRole('button', { name: 'Scan barcode' }));
+
+async function openFood(f: Food, foods?: Food[]) {
+  const store = await startApp(data(foods), `/food/${encodeURIComponent(f.id)}`);
+  await screen.findByLabelText('Name');
+  return store;
+}
+
+/** The one food that the store has and `before` does not. */
+async function added(store: Store, before: Food[] = [water, egg, bread]) {
+  const ids = new Set(before.map((f) => f.id));
+  const foods = (await storedData(store)).foods.filter((f) => !ids.has(f.id));
+  expect(foods).toHaveLength(1);
+  return foods[0]!;
+}
 
 beforeEach(() => {
   history.replaceState(null, '', '#/');
   clearDrafts();
+  code = '4006040002093';
   vi.mocked(canScan).mockReturnValue(true);
-  vi.mocked(startScan).mockClear();
+  vi.mocked(lookUpBarcode).mockReset();
 });
 afterEach(cleanup);
 
-describe('scanning a barcode in a new product', () => {
-  it('fills the name and the macros per 100 g, and keeps the barcode', async () => {
-    vi.mocked(lookUpBarcode).mockResolvedValue({
-      kind: 'found',
-      data: {
-        code: CODE,
-        names: { de: 'Skyr Natur' },
-        language: 'de',
-        brands: ['Arla'],
-        categories: [],
-        per100: { kcal: 63, protein: 11, fat: 0.2, carbs: 4 },
-        liquid: false,
-      },
+describe('a new food', () => {
+  it('saves the name, the values per 100 g and its units', async () => {
+    const store = await newFood();
+    type('Name', '  Skyr  natural ');
+    type('kcal', '63');
+    type('Protein (g)', '11,5');
+    type('Fiber (g)', '0');
+    click('＋ Add unit');
+    type('Unit name', 'cup');
+    type('Size of 1 cup', '150');
+    click('Save');
+    await closed();
+    const food = await added(store);
+    expect(food).toEqual({
+      id: food.id,
+      name: 'Skyr natural',
+      barcodes: [],
+      label: { is_base_in_ml: false, per_100: { kcal: 63, protein_g: 11.5, fiber_g: 0 } },
+      units: [{ id: food.units[0]!.id, name: 'cup', amount_in_base: 150 }],
     });
-    start();
+    expect(loadDraft('/new-food')).toBeUndefined();
+  });
+
+  it('changes values typed per a unit to per 100 of the base', async () => {
+    const store = await newFood();
+    type('Name', 'bar');
+    click('＋ Add unit');
+    type('Unit name', 'bar');
+    type('Size of 1 bar', '45');
+    fireEvent.change(input('Per unit'), { target: { value: unitKey() } });
+    expect(input('Per amount').value).toBe('1');
+    type('kcal', '200');
+    click('Save');
+    await closed();
+    expect((await added(store)).label.per_100).toEqual({ kcal: 444.444 });
+  });
+
+  it('starts with the name typed in a search', async () => {
+    keepDraft('/new-food', { kind: 'food-start', name: 'skyr' });
+    await newFood();
+    expect(input('Name').value).toBe('skyr');
+  });
+
+  it('does not save without a value, or with a unit of no size', async () => {
+    const store = await newFood();
+    type('Name', 'x');
+    click('Save');
+    expect(await screen.findByText('Enter at least one value (0 counts)')).toBeTruthy();
+    type('kcal', '1');
+    click('＋ Add unit');
+    type('Unit name', 'cup');
+    click('Save');
+    expect(await screen.findByText('Add the size in g: more than 0')).toBeTruthy();
+    expect(route.value.path).toBe('/new-food');
+    expect((await storedData(store)).foods).toHaveLength(3);
+  });
+
+  it('warns about a name that another food has: the second Save saves', async () => {
+    const store = await newFood();
+    type('Name', 'Egg');
+    type('kcal', '1');
+    click('Save');
+    expect(await screen.findByText('Another food has this name')).toBeTruthy();
+    expect(route.value.path).toBe('/new-food');
+    click('Save');
+    await closed();
+    expect((await added(store)).name).toBe('Egg');
+  });
+});
+
+/** The key of the one unit, from the Per unit options. */
+function unitKey(): string {
+  const options = [...input('Per unit').querySelectorAll('option')].map((o) => o.value);
+  return options.find((v) => v !== '')!;
+}
+
+describe('a stored food', () => {
+  it('shows it; g | ml changes no number', async () => {
+    const store = await openFood(egg);
+    expect(input('Name').value).toBe('egg');
+    expect(input('kcal').value).toBe('143');
+    expect(input('Size of 1 L').value).toBe('60');
+    click('ml');
+    expect(screen.getByRole('button', { name: 'ml' }).getAttribute('aria-pressed')).toBe('true');
+    expect(input('kcal').value).toBe('143');
+    expect(screen.getByText('the values stay as typed', { exact: false })).toBeTruthy();
+    click('Save');
+    await closed();
+    expect(await stored(store, egg.id)).toEqual({
+      ...egg,
+      label: { ...egg.label, is_base_in_ml: true },
+    });
+  });
+
+  it('× deletes a stored unit (a line of text after), and removes an added one', async () => {
+    const store = await openFood(egg);
+    click('＋ Add unit');
+    fireEvent.input(screen.getAllByLabelText('Unit name')[1]!, { target: { value: 'M' } });
+    click('Delete unit M');
+    click('Delete unit L');
+    expect(screen.queryByLabelText('Unit name')).toBeNull();
+    expect(screen.getByText('(deleted) L · 60 g')).toBeTruthy();
+    click('Save');
+    await closed();
+    const units = (await stored(store, egg.id))!.units;
+    expect(units).toEqual([{ ...unit('egg', 'L', 60), deleted_at: units[0]!.deleted_at }]);
+    expect(units[0]!.deleted_at).toBeGreaterThan(0);
+  });
+
+  it('deletes the food with two taps, and undeletes it with two taps', async () => {
+    const store = await openFood(egg);
+    click('Delete');
+    expect(route.value.path).toBe('/food/f%3Aegg');
+    click('Tap again to delete');
+    await closed();
+    expect((await stored(store, egg.id))!.deleted_at).toBeGreaterThan(0);
+    cleanup();
+
+    const gone = { ...egg, deleted_at: 5 };
+    const again = await openFood(gone, [water, gone, bread]);
+    expect(screen.getByText(/This food is deleted/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    click('Undelete');
+    click('Tap again to undelete');
+    await closed();
+    expect(await stored(again, egg.id)).toEqual(egg);
+  });
+
+  it('shows its barcodes as links to Open Food Facts, each with × to detach it', async () => {
+    const store = await openFood(bread);
+    const link = screen.getByRole('link', { name: '4006040007017 ↗' });
+    expect(link.getAttribute('href')).toBe('https://world.openfoodfacts.org/product/4006040007017');
+    click('Detach barcode 4006040007017');
+    expect(screen.queryByRole('link')).toBeNull();
+    click('Save');
+    await closed();
+    expect((await stored(store, bread.id))!.barcodes).toEqual([]);
+  });
+
+  it('on a conflict, merges: their new unit comes after mine, their name stays', async () => {
+    const store = await openFood(egg);
+    // another window renames the egg and adds a unit
+    const theirs = { ...egg, name: 'egg (raw)', units: [...egg.units, unit('egg', 'M', 50)] };
+    await store.apply({ foods: [egg] }, { foods: [theirs] });
+    type('kcal', '150');
+    click('＋ Add unit');
+    fireEvent.input(screen.getAllByLabelText('Unit name')[1]!, { target: { value: 'S' } });
+    fireEvent.input(screen.getAllByLabelText(/Size of 1/)[1]!, { target: { value: '40' } });
+    click('Save');
+    await screen.findByRole('button', { name: 'Merge and continue editing' });
+    click('Merge and continue editing');
+    expect(input('Name').value).toBe('egg (raw)');
+    expect(input('kcal').value).toBe('150');
+    expect(screen.getAllByLabelText('Unit name').map((i) => (i as HTMLInputElement).value)).toEqual(
+      ['L', 'S', 'M'],
+    );
+    click('Save');
+    await closed();
+    const saved = (await stored(store, egg.id))!;
+    expect(saved.name).toBe('egg (raw)');
+    expect(saved.label.per_100.kcal).toBe(150);
+    expect(saved.units.map((u) => u.name)).toEqual(['L', 'S', 'M']);
+  });
+
+  it('says so when the food is not stored', async () => {
+    await startApp(data(), '/food/nope');
+    expect(await screen.findByText('This food does not exist.')).toBeTruthy();
+  });
+});
+
+describe('a scan in a new, empty food form', () => {
+  it('fills the form and attaches the barcode when no food has it', async () => {
+    vi.mocked(lookUpBarcode).mockResolvedValue(skyr);
+    const store = await newFood();
     scan();
     expect(await screen.findByText(/Filled from Open Food Facts, per 100 g/)).toBeTruthy();
-    expect(lookUpBarcode).toHaveBeenCalledWith(CODE);
-    expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Skyr Natur (Arla)');
-    expect(input('kcal').value).toBe('63');
-    expect(input('Protein (g)').value).toBe('11');
-    expect(screen.getByText(CODE)).toBeTruthy();
-    // the scanner closed after reading the code
-    expect(screen.queryByRole('dialog', { name: 'Scan barcode' })).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await vi.waitFor(() => expect(store.data.value.products).toHaveLength(1));
-    expect(store.data.value.products[0]).toMatchObject({
-      barcode: CODE,
-      name: 'Skyr Natur (Arla)',
-      perG: { carbs: 0.04, fat: 0.002, kcal: 0.63, protein: 0.11 },
+    expect(lookUpBarcode).toHaveBeenCalledWith(code);
+    expect(input('Name').value).toBe('Skyr Natur (Arla)');
+    expect(input('Fat (g)').value).toBe('0.2');
+    expect(input('Fiber (g)').value).toBe('');
+    click('Save');
+    await closed();
+    expect(await added(store)).toMatchObject({
+      barcodes: [code],
+      label: { is_base_in_ml: false, per_100: { kcal: 63, protein_g: 11, fat_g: 0.2, carbs_g: 4 } },
     });
-    expect(store.data.value.products[0]!.perMl).toBeUndefined();
   });
 
-  it('fills a drink per 100 ml, stored per ml, with nothing per g', async () => {
+  it('fills a drink per 100 ml', async () => {
     vi.mocked(lookUpBarcode).mockResolvedValue({
       kind: 'found',
-      data: {
-        code: CODE,
-        names: { de: 'Milch 1.5%' },
-        language: 'de',
-        brands: [],
-        categories: [],
-        per100: { kcal: 47, protein: 3.4 },
-        liquid: true,
-      },
-    });
-    start();
+      data: { ...(skyr.kind === 'found' && skyr.data), liquid: true, per100: { kcal: 47 } },
+    } as LookupResult);
+    await newFood();
     scan();
-    expect(await screen.findByText(/per 100 ml: check the values/)).toBeTruthy();
-    expect(input('Per amount').value).toBe('100');
-    const perUnit = screen.getByLabelText('Per unit') as HTMLSelectElement;
-    expect(perUnit.selectedOptions[0]!.textContent).toBe('ml');
-    expect(screen.getByRole('button', { name: /per ml/ }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await vi.waitFor(() => expect(store.data.value.products).toHaveLength(1));
-    const [milk] = store.data.value.products;
-    expect(milk).toMatchObject({ perMl: { kcal: 0.47, protein: 0.034 }, units: [] });
-    expect(milk!.perG).toBeUndefined();
+    expect(await screen.findByText(/per 100 ml/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'ml' }).getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('opens a product already in the library instead of making a duplicate', async () => {
-    start(appData({ products: [{ ...egg, barcode: CODE }] }));
-    scan();
-    expect(await screen.findByText('Already in your library:')).toBeTruthy();
-    expect(lookUpBarcode).not.toHaveBeenCalledWith(CODE);
-    fireEvent.click(screen.getByRole('button', { name: 'Open it' }));
-    expect(await screen.findByRole('heading', { name: 'Product' })).toBeTruthy();
-    expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('egg');
-  });
-
-  it('adds a product already in the library to the meal it was created for', async () => {
-    start(appData({ products: [{ ...egg, barcode: CODE }] }), '/meal/new');
-    fireEvent.input(screen.getByLabelText('Find food'), { target: { value: 'Skyr' } });
-    fireEvent.click(screen.getByRole('button', { name: '＋ create “Skyr”' }));
-    expect(await screen.findByRole('heading', { name: 'New product' })).toBeTruthy();
-    scan();
-    expect(await screen.findByText('Already in your library:')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Add it' }));
-    expect(await screen.findByRole('heading', { name: 'New meal' })).toBeTruthy();
-    expect(screen.getByText('egg', { selector: '.ingredient-name' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
-  });
-
-  it('adds a scanned product of mine to a meal right from the food picker', async () => {
-    start(appData({ products: [{ ...egg, barcode: CODE }] }), '/meal/new');
-    scan();
-    expect(await screen.findByText('egg', { selector: '.ingredient-name' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'New meal' })).toBeTruthy();
-    expect(lookUpBarcode).not.toHaveBeenCalledWith(CODE);
-  });
-
-  it('starts a new product, looked up, for a barcode scanned in a meal that I don’t have', async () => {
-    vi.mocked(lookUpBarcode).mockResolvedValue({
-      kind: 'found',
-      data: {
-        code: CODE,
-        names: { de: 'Skyr Natur' },
-        language: 'de',
-        brands: ['Arla'],
-        categories: [],
-        per100: { kcal: 63, protein: 11 },
-        liquid: false,
-      },
-    });
-    start(appData({ products: [egg] }), '/meal/new');
-    scan();
-    expect(await screen.findByRole('heading', { name: 'New product' })).toBeTruthy();
-    expect(await screen.findByText(/Filled from Open Food Facts/)).toBeTruthy();
-    expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Skyr Natur (Arla)');
-    expect(screen.getByText(CODE)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(await screen.findByRole('heading', { name: 'New meal' })).toBeTruthy();
-    expect(screen.getByText('Skyr Natur (Arla)', { selector: '.ingredient-name' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Save + 1 new food' }));
-    await vi.waitFor(() => expect(store.data.value.meals).toHaveLength(1));
-    expect(store.data.value.products.find((p) => p.barcode === CODE)?.name).toBe(
-      'Skyr Natur (Arla)',
-    );
-  });
-
-  it('opens a scanned product of mine from the Library’s search', async () => {
-    start(appData({ products: [{ ...egg, barcode: CODE }] }), '/library');
-    scan();
-    expect(await screen.findByRole('heading', { name: 'Product' })).toBeTruthy();
-    expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('egg');
-  });
-
-  it('starts a new product, looked up, for an unknown barcode scanned in the Library', async () => {
-    vi.mocked(lookUpBarcode).mockResolvedValue({
-      kind: 'found',
-      data: {
-        code: CODE,
-        names: { de: 'Skyr Natur' },
-        language: 'de',
-        brands: ['Arla'],
-        categories: [],
-        per100: { kcal: 63, protein: 11 },
-        liquid: false,
-      },
-    });
-    start(appData(), '/library');
-    scan();
-    expect(await screen.findByRole('heading', { name: 'New product' })).toBeTruthy();
-    expect(await screen.findByText(/Filled from Open Food Facts/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await vi.waitFor(() => expect(store.data.value.products).toHaveLength(1));
-    expect(store.data.value.products[0]).toMatchObject({
-      barcode: CODE,
-      name: 'Skyr Natur (Arla)',
-    });
-  });
-
-  it('keeps the barcode when Open Food Facts doesn’t know it', async () => {
+  it('attaches nothing when Open Food Facts does not know the code, or is offline', async () => {
     vi.mocked(lookUpBarcode).mockResolvedValue({ kind: 'not-found' });
-    start();
+    await newFood();
     scan();
     expect(
-      await screen.findByText(
-        `${CODE} isn’t in Open Food Facts. Enter the product from its label.`,
-      ),
+      await screen.findByText(`${code} is not in Open Food Facts. The barcode is not attached.`),
     ).toBeTruthy();
-    fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Local bread' } });
-    fireEvent.input(input('kcal'), { target: { value: '250' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await vi.waitFor(() => expect(store.data.value.products).toHaveLength(1));
-    expect(store.data.value.products[0]).toMatchObject({ barcode: CODE, name: 'Local bread' });
-  });
-
-  it('says so when offline', async () => {
+    expect(screen.queryByRole('link')).toBeNull();
     vi.mocked(lookUpBarcode).mockResolvedValue({ kind: 'offline' });
-    start();
     scan();
-    expect(
-      await screen.findByText(
-        `Offline: couldn’t look up ${CODE}. Enter the product from its label.`,
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText(/Offline: could not look up/)).toBeTruthy();
   });
 
-  it('offers no scanning where the browser can’t scan, or when editing', () => {
-    vi.mocked(canScan).mockReturnValue(false);
-    start();
-    expect(screen.queryByRole('button', { name: 'Scan barcode' })).toBeNull();
-    cleanup();
-    vi.mocked(canScan).mockReturnValue(true);
-    start(appData({ products: [egg] }), `/product/${egg.id}`);
-    expect(screen.queryByRole('button', { name: 'Scan barcode' })).toBeNull();
+  it('goes to the one live food that has it, without a question', async () => {
+    code = '4006040007017';
+    await newFood();
+    scan();
+    await waitFor(() => expect(route.value.path).toBe('/food/f%3Abread'));
+    expect(loadDraft('/new-food')).toBeUndefined();
+    expect(lookUpBarcode).not.toHaveBeenCalled();
   });
+
+  it('asks which food when more foods have it, or only deleted ones', async () => {
+    code = '4006040007017';
+    const granola = { ...food('granola', { kcal: 450 }, { barcodes: [code] }), deleted_at: 1 };
+    await newFood([water, egg, bread, granola]);
+    scan();
+    const popup = await screen.findByRole('dialog', { name: `Foods with ${code}` });
+    fireEvent.click(within(popup).getByRole('button', { name: /granola/ }));
+    expect(route.value.path).toBe('/food/f%3Agranola');
+  });
+
+  it('fills the form from a scan in a search', async () => {
+    vi.mocked(lookUpBarcode).mockResolvedValue(skyr);
+    keepDraft('/new-food', { kind: 'food-start', barcode: code });
+    await newFood();
+    await waitFor(() => expect(input('Name').value).toBe('Skyr Natur (Arla)'));
+    expect(screen.getByRole('link', { name: `${code} ↗` })).toBeTruthy();
+  });
+});
+
+describe('a scan in a food form with data', () => {
+  it('asks: fill this food from it, open a food that has it, or ignore it', async () => {
+    code = '4006040007017';
+    vi.mocked(lookUpBarcode).mockResolvedValue(skyr);
+    const store = await openFood(egg);
+    scan();
+    let popup = await screen.findByRole('dialog', { name: `Barcode ${code}` });
+    expect(
+      within(popup)
+        .getAllByRole('button')
+        .map((b) => b.textContent!.split(/\d/)[0]),
+    ).toEqual(['Fill this food from it', 'bread', 'Ignore']);
+    fireEvent.click(within(popup).getByRole('button', { name: 'Ignore' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(lookUpBarcode).not.toHaveBeenCalled();
+
+    scan();
+    popup = await screen.findByRole('dialog', { name: `Barcode ${code}` });
+    fireEvent.click(within(popup).getByRole('button', { name: 'Fill this food from it' }));
+    await waitFor(() => expect(input('Name').value).toBe('Skyr Natur (Arla)'));
+    expect(input('Size of 1 L').value).toBe('60');
+    click('Save');
+    await closed();
+    expect((await stored(store, egg.id))!.barcodes).toEqual([code]);
+  });
+
+  it('opens a food that has the barcode, and drops this form', async () => {
+    code = '4006040007017';
+    await openFood(egg);
+    type('kcal', '1');
+    scan();
+    const popup = await screen.findByRole('dialog', { name: `Barcode ${code}` });
+    fireEvent.click(within(popup).getByRole('button', { name: /^bread/ }));
+    expect(route.value.path).toBe('/food/f%3Abread');
+    expect(loadDraft('/food/f%3Aegg')).toBeUndefined();
+  });
+});
+
+it('offers no scan where the browser cannot scan', async () => {
+  vi.mocked(canScan).mockReturnValue(false);
+  await newFood();
+  expect(screen.queryByRole('button', { name: 'Scan barcode' })).toBeNull();
 });

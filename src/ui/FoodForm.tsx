@@ -1,340 +1,291 @@
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { BASES, NUTRIENT_LABEL, NUTRIENT_UNIT, NUTRIENTS, type Nutrient } from '../config';
 import {
-  BASES,
-  GRAMS,
-  MILLILITRES,
-  NUTRIENT_LABEL,
-  NUTRIENT_UNIT,
-  NUTRIENTS,
-  type Base,
-  type Nutrient,
-} from '../config';
-import { isUsed, newId, productWithBarcode, unitUsages, usages, type Usages } from '../core/foods';
-import { formatNumber, parseNumber } from '../core/format';
-import { applyChange } from '../core/change';
-import { cleanText, nameKey } from '../core/text';
-import type { NutrientValues, Product } from '../core/types';
-import { perOneFrom } from '../core/units';
-import { validateAppData } from '../core/validate';
+  attachBarcode,
+  baseName,
+  basisChoices,
+  fillDraft,
+  foodDraft,
+  isEmptyDraft,
+  macroHint,
+  newFoodDraft,
+  readDraft,
+  removeUnit,
+  type FoodDraft,
+  type UnitDraft,
+} from '../core/foodDraft';
+import { foodsWithBarcode, matchOf } from '../core/foods';
+import { buildFoodTable, type FoodEntry } from '../core/nutrition';
+import type { Food } from '../core/types';
 import { formName, lookUpBarcode, type LookupResult } from '../data/openFoodFacts';
-import type { Store } from '../state/store';
-import { CloseIcon } from './icons';
-import { ScanButton } from './ScanButton';
 import { ConfirmButton } from './ConfirmButton';
-import { handOver, type ProductRequest } from './drafts';
-import { goBack, replaceRoute } from './router';
-import { productUnitRows, readProductUnits, UnitsEditor, type UnitRow } from './UnitsEditor';
+import { dropDraft, type FoodStart } from './drafts';
+import { useFormDraft } from './formDraft';
+import { CloseIcon } from './icons';
+import { Popup } from './Popup';
+import { ReadFailed } from './ReadFailed';
+import { goBack, paths, replaceRoute } from './router';
+import { useSave } from './save';
+import { ScanButton } from './ScanButton';
+import { foodSummary, ScanChoice } from './ScanChoice';
+import { isAppFailure } from './shell';
+import { useSnapshot, useStore } from './snapshot';
+import { UnitsEditor } from './UnitsEditor';
 
-interface Props {
-  store: Store;
-  /** null for a new product. */
-  id: string | null;
-  /** Prefilled name of a new product (typed in a food picker). */
-  initialName?: string;
-  /** A barcode scanned elsewhere (the Library's search) for a new product: look it up. */
-  initialBarcode?: string | undefined;
-  /**
-   * Opened from a meal or recipe: the product is for that draft. It is checked against the
-   * draft's data and handed back to it, to be saved with it, instead of being saved here.
-   */
-  forDraft?: ProductRequest | undefined;
+const NO_MEALS = { ids: [] };
+
+/** The page of a barcode on Open Food Facts. */
+export const offUrl = (code: string) =>
+  `https://world.openfoodfacts.org/product/${encodeURIComponent(code)}`;
+
+/** A food: `id` for a stored one, none for a new one (docs/ui-0.3.md, The food form). */
+export function FoodScreen({ path, id }: { path: string; id?: string }) {
+  const { snapshot, failure, reload } = useSnapshot(NO_MEALS);
+  if (failure && !isAppFailure(failure)) return <ReadFailed failure={failure} reload={reload} />;
+  if (!snapshot) return null;
+  const stored = id === undefined ? undefined : snapshot.foods.find((f) => f.id === id);
+  if (id !== undefined && !stored) return <p class="empty">This food does not exist.</p>;
+  return <FoodForm path={path} stored={stored} foods={snapshot.foods} />;
 }
 
-type ValueTexts = Record<Nutrient, string>;
-/** What the values of a base are entered per, as on the label's column: 100 g, 1 bar… */
-interface Basis {
-  amount: string;
-  unit: string;
-}
+const isFoodDraft = (kept: unknown): boolean =>
+  (kept as FoodDraft | undefined)?.kind === 'food-draft';
 
-const emptyTexts = (): ValueTexts =>
-  Object.fromEntries(NUTRIENTS.map((n) => [n, ''])) as ValueTexts;
+/** What happened to a scanned barcode, under the name. */
+type ScanStatus =
+  | { kind: 'looking'; code: string }
+  | { kind: 'filled'; base: string }
+  | { kind: 'failed'; code: string; result: LookupResult };
 
-/** Stored values per 1 g or ml, shown per 100. */
-function textsOf(values: NutrientValues | undefined): ValueTexts {
-  const texts = emptyTexts();
-  for (const n of NUTRIENTS) {
-    const x = values?.[n];
-    if (x !== undefined) texts[n] = formatNumber(x * 100, 3);
-  }
-  return texts;
-}
+/** A scan that asks (docs/ui-0.3.md, Scans): the choice of a search, or that of a form with data. */
+type Ask =
+  | { kind: 'choose'; code: string; foods: FoodEntry[] }
+  | { kind: 'fill'; code: string; foods: FoodEntry[] };
 
-/** Typed values: the ones given, and an error per field that isn't a number. */
-function readValues(texts: ValueTexts): { values: NutrientValues; errors: Map<Nutrient, string> } {
-  const values: NutrientValues = {};
-  const errors = new Map<Nutrient, string>();
-  for (const n of NUTRIENTS) {
-    const text = texts[n].trim();
-    if (text === '') continue; // not given
-    const x = parseNumber(text);
-    if (x === null) errors.set(n, 'Not a number');
-    else values[n] = x;
-  }
-  return { values, errors };
-}
-
-/**
- * A product's name, values and units. Values are entered per g or per ml, one base at a time;
- * a base is stored exactly when at least one of its values is filled (0 counts).
- */
-export function ProductForm({ store, id, initialName = '', initialBarcode, forDraft }: Props) {
-  const data = forDraft?.data ?? store.data.value;
-  /** The stored product being edited. */
-  const existing = id === null ? undefined : data.products.find((p) => p.id === id);
-  /** What the form starts from: the stored product, or a draft's pending one. */
-  const initial = existing ?? forDraft?.product;
-  const selfId = initial?.id;
-
-  const [name, setName] = useState(initial?.name ?? initialName);
-  const [unitRows, setUnitRows] = useState<UnitRow[]>(() => productUnitRows(initial?.units ?? []));
-  const [texts, setTexts] = useState<Record<Base, ValueTexts>>(() => ({
-    g: textsOf(initial?.perG),
-    ml: textsOf(initial?.perMl),
-  }));
-  const [shown, setShown] = useState<Base>(initial && !initial.perG ? MILLILITRES : GRAMS);
-  const [basis, setBasis] = useState<Record<Base, Basis>>({
-    g: { amount: '100', unit: GRAMS },
-    ml: { amount: '100', unit: MILLILITRES },
-  });
-  const [submitted, setSubmitted] = useState(false);
-  const [saveError, setSaveError] = useState('');
-  const [barcode, setBarcode] = useState(initial?.barcode);
-  const [lookup, setLookup] = useState<ScanStatus | null>(null);
-
-  /** A barcode was read: open the product if it's in the library, else look it up and fill the form. */
-  const onCode = useCallback(
-    (code: string) => {
-      const known = productWithBarcode(data, code);
-      if (known && known.id !== selfId) {
-        setLookup({ kind: 'known', code, product: { id: known.id, name: known.name } });
-        return;
-      }
-      setBarcode(code);
-      setLookup({ kind: 'looking', code });
-      void lookUpBarcode(code).then((result) => {
-        setLookup({ kind: 'result', code, result });
-        if (result.kind !== 'found') return;
-        const found = result.data;
-        const name = formName(found);
-        if (name) setName(name);
-        // Per 100 g, or per 100 ml for drinks; the other base is left empty.
-        const base = found.liquid ? MILLILITRES : GRAMS;
-        const filled = emptyTexts();
-        for (const n of NUTRIENTS) {
-          const v = found.per100[n];
-          if (v !== undefined) filled[n] = formatNumber(v, 3);
-        }
-        setTexts({ g: emptyTexts(), ml: emptyTexts(), [base]: filled });
-        setBasis((b) => ({ ...b, [base]: { amount: '100', unit: base } }));
-        setShown(base);
+function FoodForm({
+  path,
+  stored,
+  foods,
+}: {
+  path: string;
+  stored: Food | undefined;
+  foods: Food[];
+}) {
+  const store = useStore();
+  const [draft, setDraft] = useFormDraft<FoodDraft>(
+    path,
+    (kept) => {
+      if (stored) return foodDraft(stored);
+      const start = kept as FoodStart | undefined;
+      return newFoodDraft(store.newId(), {
+        ...(start?.name && { name: start.name }),
+        ...(start?.barcode && { scan: start.barcode }),
       });
     },
-    [data, selfId],
+    isFoodDraft,
   );
+  const [submitted, setSubmitted] = useState(false);
+  const [scan, setScan] = useState<ScanStatus>();
+  const [ask, setAsk] = useState<Ask>();
+  const table = useMemo(() => buildFoodTable(foods), [foods]);
+  const { save, busy, message, notice } = useSave({
+    query: NO_MEALS,
+    onSaved() {
+      dropDraft(path);
+      goBack(paths.library());
+    },
+    onMerge(snapshot, merged) {
+      const mine = merged.foods?.find((f) => f.id === draft.id);
+      const theirs = snapshot.foods.find((f) => f.id === draft.id);
+      if (mine) setDraft(foodDraft(mine, theirs));
+      setSubmitted(false);
+    },
+  });
 
-  // A barcode scanned in a food picker or the Library's search: look it up as if scanned here.
-  const handedBarcodeRef = useRef(initial ? undefined : (forDraft?.barcode ?? initialBarcode));
-  useEffect(() => {
-    const code = handedBarcodeRef.current;
-    handedBarcodeRef.current = undefined;
-    if (code) onCode(code);
-  }, [onCode]);
-
-  if (id !== null && !existing) return <p class="empty">This product does not exist.</p>;
-
-  const read = { g: readValues(texts.g), ml: readValues(texts.ml) };
-  /** The bases that have values: the ones stored. */
-  const bases = BASES.filter((b) => Object.keys(read[b].values).length > 0);
-  const { units, errors: unitErrors } = readProductUnits(unitRows, bases);
-  // While values are being typed, the units of the base shown already count for "per 1 bar".
-  const { units: basisChoices } = readProductUnits(unitRows, [...new Set([...bases, shown])]);
-
-  /** How many g or ml a base's values are about ("per 100 g", "per 1 bar" of 45 g). */
-  function basisSize(base: Base): number | null {
-    const amount = parseNumber(basis[base].amount);
-    if (amount === null || amount <= 0) return null;
-    if (basis[base].unit === base) return amount;
-    const unit = basisChoices.find((u) => u.id === basis[base].unit);
-    const size = unit && (base === GRAMS ? unit.g : unit.ml);
-    return size === undefined ? null : amount * size;
-  }
-
-  const cleanName = cleanText(name);
-  const taken = [...data.products, ...data.recipes].find(
-    (f) => f.id !== selfId && nameKey(f.name) === nameKey(cleanName),
-  );
-  const nameError = !cleanName ? 'Add a name' : taken ? `“${taken.name}” already exists` : '';
-  const basisErrors = new Map<Base, string>();
-  for (const b of bases) if (basisSize(b) === null) basisErrors.set(b, 'Check the amount');
-  // A base that meals, recipes or quick buttons measure the product in must keep its values.
-  const lostBases = new Map<Base, string>();
-  for (const b of BASES) {
-    const uses = id === null || bases.includes(b) ? 0 : unitUsages(data, id, b);
-    if (uses > 0) {
-      lostBases.set(b, `Used in ${b} ${plural(uses, 'time')}: keep at least one value per ${b}`);
-    }
-  }
-  const valuesError =
-    bases.length === 0 ? 'Enter at least one value, per g or per ml (0 counts)' : '';
-  const valid =
-    !nameError &&
-    !valuesError &&
-    basisErrors.size === 0 &&
-    lostBases.size === 0 &&
-    read.g.errors.size === 0 &&
-    read.ml.errors.size === 0 &&
-    unitErrors.size === 0;
-
-  const used = id === null ? undefined : usages(data, id);
-  const inUse = used !== undefined && isUsed(used);
-  const hint = macroHint(read[shown].values);
-
-  function save() {
-    setSubmitted(true);
-    if (!valid) {
-      // Show the side with a problem, if the one shown has none.
-      const wrong = BASES.find(
-        (b) => read[b].errors.size > 0 || basisErrors.has(b) || lostBases.has(b),
-      );
-      if (wrong && wrong !== shown && !read[shown].errors.size) setShown(wrong);
-      return;
-    }
-    const perOne = (b: Base) =>
-      bases.includes(b) ? perOneFrom(read[b].values, basisSize(b)!) : undefined;
-    const perG = perOne(GRAMS);
-    const perMl = perOne(MILLILITRES);
-    const product: Product = {
-      id: selfId ?? newId(),
-      name: cleanName,
-      ...(perG && { perG }),
-      ...(perMl && { perMl }),
-      units,
-      ...(barcode !== undefined && { barcode }),
+  const openRef = useRef(true);
+  useLayoutEffect(() => {
+    openRef.current = true;
+    return () => {
+      openRef.current = false;
     };
-    if (forDraft) {
-      // Saved later, with the meal or recipe; checked now against what it will be saved with.
-      const problems = validateAppData(applyChange(data, { products: [product] }));
-      if (problems.length > 0) return setSaveError(problems.join('; '));
-      handOver({ product });
-      goBack('/');
-      return;
-    }
-    try {
-      store.saveProduct(product);
-    } catch (err) {
-      setSaveError((err as Error).message);
-      return;
-    }
-    goBack('/library');
+  }, []);
+
+  /** Drop this form and go to that food. */
+  const open = useCallback(
+    (food: FoodEntry) => {
+      dropDraft(path);
+      replaceRoute(paths.food(food.id));
+    },
+    [path],
+  );
+
+  /** Fill the form from Open Food Facts and attach the barcode; on a failure, attach nothing. */
+  const fill = useCallback(
+    (code: string) => {
+      setScan({ kind: 'looking', code });
+      void lookUpBarcode(code).then((result) => {
+        if (!openRef.current) return;
+        if (result.kind !== 'found') return setScan({ kind: 'failed', code, result });
+        const { data } = result;
+        setDraft((d) =>
+          attachBarcode(
+            fillDraft(d, { name: formName(data), isMl: data.liquid, per100: data.per100 }),
+            code,
+          ),
+        );
+        setScan({ kind: 'filled', base: baseName(data.liquid) });
+      });
+    },
+    [setDraft],
+  );
+
+  const scanned = useCallback(
+    (code: string, current: FoodDraft) => {
+      const others = foodsWithBarcode(table, code).filter((f) => f.id !== current.id);
+      if (!isEmptyDraft(current)) return setAsk({ kind: 'fill', code, foods: others });
+      const match = matchOf(others);
+      if (match.kind === 'none') fill(code);
+      else if (match.kind === 'one') open(match.food);
+      else setAsk({ kind: 'choose', code, foods: match.foods });
+    },
+    [table, fill, open],
+  );
+
+  // A barcode that a search scanned: scan it in as if here, once.
+  useEffect(() => {
+    if (draft.scan === undefined) return;
+    const { scan: code, ...rest } = draft;
+    setDraft(rest);
+    scanned(code, rest);
+  }, [draft, setDraft, scanned]);
+
+  if (notice) return notice;
+
+  const check = readDraft(draft, foods);
+  const { errors, warnings } = check;
+  const base = baseName(draft.isMl);
+  const choices = basisChoices(draft);
+  const hint = macroHint(draft);
+  const isDeleted = draft.deleted_at !== undefined;
+  const isStored = draft.old !== undefined;
+
+  const set = (patch: Partial<FoodDraft>) => setDraft((d) => ({ ...d, ...patch }));
+  const setValue = (n: Nutrient, text: string) =>
+    setDraft((d) => ({ ...d, values: { ...d.values, [n]: text } }));
+  const setUnit = (unit: UnitDraft) =>
+    setDraft((d) => ({ ...d, units: d.units.map((u) => (u.id === unit.id ? unit : u)) }));
+
+  /**
+   * Saves the food as typed, deleted or not. An error stops it; so do warnings that the user
+   * has not seen yet (the first tap shows them).
+   */
+  function submit(deleted_at: number | undefined) {
+    const seen = submitted;
+    setSubmitted(true);
+    if (!check.food || (warnings.size > 0 && !seen)) return;
+    const next: Food = { ...check.food };
+    if (deleted_at === undefined) delete next.deleted_at;
+    else next.deleted_at = deleted_at;
+    save(draft.old ? { foods: [draft.old] } : {}, { foods: [next] });
   }
 
-  const show = (error: string | undefined) => submitted && error && <p class="error">{error}</p>;
-  // The basis selector: the base itself and the units in it.
-  const basisUnits = [
-    { id: shown, name: shown },
-    ...basisChoices.filter((u) => (shown === GRAMS ? u.g : u.ml) !== undefined),
-  ];
+  const show = (key: string) => {
+    if (submitted && errors.has(key)) return <p class="error">{errors.get(key)}</p>;
+    if (submitted && warnings.has(key)) return <p class="warning">{warnings.get(key)}</p>;
+    return null;
+  };
 
   return (
     <form
       class="form"
       onSubmit={(e) => {
         e.preventDefault();
-        save();
+        submit(draft.deleted_at);
       }}
     >
+      {isDeleted && <p class="notice">This food is deleted. Meals that use it still count it.</p>}
       <div class="field">
-        <label class="label" for="product-name">
+        <label class="label" for="food-name">
           Name
         </label>
         <div class="input-with-action">
           <input
-            id="product-name"
+            id="food-name"
             class="input"
-            value={name}
+            value={draft.name}
             placeholder="e.g. Skyr natural"
-            onInput={(e) => setName(e.currentTarget.value)}
+            onInput={(e) => set({ name: e.currentTarget.value })}
           />
-          {id === null && <ScanButton onCode={onCode} />}
+          <ScanButton onCode={(code) => scanned(code, draft)} />
         </div>
-        {show(nameError)}
+        {show('name')}
       </div>
-      {lookup && (
-        <ScanMessage
-          status={lookup}
-          {...(forDraft && {
-            onAdd: (food: string) => {
-              handOver({ food });
-              goBack('/');
-            },
-          })}
-        />
-      )}
-      {barcode !== undefined && (
-        <p class="barcode">
-          Barcode <span class="barcode-digits">{barcode}</span>
-          <button
-            type="button"
-            class="icon-button push-right"
-            aria-label="Remove barcode"
-            onClick={() => {
-              setBarcode(undefined);
-              setLookup(null);
-            }}
-          >
-            <CloseIcon />
-          </button>
-        </p>
+      {scan && <ScanMessage status={scan} />}
+      {draft.barcodes.length > 0 && (
+        <ul class="barcodes">
+          {draft.barcodes.map((code) => (
+            <li class="barcode" key={code}>
+              <a class="barcode-digits" href={offUrl(code)} target="_blank" rel="noreferrer">
+                {code} ↗
+              </a>
+              <button
+                type="button"
+                class="icon-button"
+                aria-label={`Detach barcode ${code}`}
+                onClick={() => set({ barcodes: draft.barcodes.filter((c) => c !== code) })}
+              >
+                <CloseIcon />
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
 
       <fieldset class="section">
         <legend class="label">Nutrients</legend>
-        <div class="segmented" role="group" aria-label="Values per">
+        <div class="segmented" role="group" aria-label="Base">
           {BASES.map((b) => (
             <button
               key={b}
               type="button"
               class="segment"
-              aria-pressed={shown === b}
-              onClick={() => setShown(b)}
+              aria-pressed={base === b}
+              onClick={() => set({ isMl: b === 'ml' })}
             >
-              per {b}
-              {bases.includes(b) && <span aria-hidden="true"> ✓</span>}
+              {b}
             </button>
           ))}
         </div>
+        <p class="hint">g | ml: the values stay as typed.</p>
         <div class="basis-line">
           Per
           <input
             class="input number basis"
             aria-label="Per amount"
             inputMode="decimal"
-            value={basis[shown].amount}
-            onInput={(e) =>
-              setBasis({ ...basis, [shown]: { ...basis[shown], amount: e.currentTarget.value } })
-            }
+            value={draft.basis.amount}
+            onInput={(e) => set({ basis: { ...draft.basis, amount: e.currentTarget.value } })}
           />
           <select
             class="input"
             aria-label="Per unit"
-            value={basis[shown].unit}
+            value={draft.basis.unit}
             onChange={(e) => {
               const unit = e.currentTarget.value;
-              setBasis({ ...basis, [shown]: { unit, amount: unit === shown ? '100' : '1' } });
+              set({ basis: { unit, amount: unit === '' ? '100' : '1' } });
             }}
           >
-            {basisUnits.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
+            {choices.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.label}
               </option>
             ))}
           </select>
         </div>
-        {show(basisErrors.get(shown))}
+        {show('basis')}
         <div class="nutrient-grid">
           {NUTRIENTS.map((n) => (
-            <label class="field" key={`${shown}-${n}`}>
+            <label class="field" key={n}>
               <span class="label">
                 {NUTRIENT_LABEL[n]}
                 {n !== 'kcal' && ` (${NUTRIENT_UNIT[n]})`}
@@ -342,131 +293,146 @@ export function ProductForm({ store, id, initialName = '', initialBarcode, forDr
               <input
                 class="input number"
                 inputMode="decimal"
-                value={texts[shown][n]}
-                onInput={(e) =>
-                  setTexts({ ...texts, [shown]: { ...texts[shown], [n]: e.currentTarget.value } })
-                }
+                value={draft.values[n]}
+                onInput={(e) => setValue(n, e.currentTarget.value)}
               />
-              {show(read[shown].errors.get(n))}
+              {show(`value.${n}`)}
             </label>
           ))}
         </div>
         <p class="hint">Empty means not given; type 0 for none.</p>
         {hint && <p class="hint">{hint}</p>}
-        {show(lostBases.get(shown))}
-        {show(valuesError)}
+        {show('values')}
       </fieldset>
 
       <fieldset class="section">
         <legend class="label">Units</legend>
         <UnitsEditor
-          kind="product"
-          bases={bases.length > 0 ? bases : [shown]}
-          rows={unitRows}
-          onChange={setUnitRows}
-          usesOf={(unitId) => (id ? unitUsages(data, id, unitId) : 0)}
-          errors={submitted ? unitErrors : new Map()}
+          base={base}
+          foodName={draft.name}
+          units={draft.units}
+          onChange={setUnit}
+          onAdd={() =>
+            set({ units: [...draft.units, { id: store.newId(), name: '', sizeText: '' }] })
+          }
+          onRemove={(id) => setDraft((d) => removeUnit(d, id, Date.now()))}
+          errors={submitted ? errors : new Map()}
+          warnings={submitted ? warnings : new Map()}
         />
       </fieldset>
 
-      {inUse && <p class="notice">{usedNotice(used)}</p>}
-      {forDraft && <p class="hint">Saved together with the meal or recipe it’s for.</p>}
-      {saveError && <p class="error">Could not save: {saveError}</p>}
+      {message && <p class="error">{message}</p>}
 
       <div class="actions action-bar">
-        <button type="submit" class="button primary">
-          {forDraft ? 'Done' : 'Save'}
+        <button type="submit" class="button primary" disabled={busy}>
+          Save
         </button>
-        {existing && !inUse && (
+        {isStored && !isDeleted && (
           <ConfirmButton
             class="push-right"
             label="Delete"
             confirmLabel="Tap again to delete"
-            onConfirm={() => {
-              try {
-                store.deleteFood(existing.id);
-              } catch (err) {
-                setSaveError((err as Error).message);
-                return;
-              }
-              goBack('/library');
-            }}
+            onConfirm={() => submit(Date.now())}
+          />
+        )}
+        {isDeleted && (
+          <ConfirmButton
+            class="push-right"
+            label="Undelete"
+            confirmLabel="Tap again to undelete"
+            onConfirm={() => submit(undefined)}
           />
         )}
       </div>
+
+      {ask?.kind === 'choose' && (
+        <ScanChoice
+          code={ask.code}
+          foods={ask.foods}
+          onChoose={open}
+          onCancel={() => setAsk(undefined)}
+        />
+      )}
+      {ask?.kind === 'fill' && (
+        <ScanAsk
+          code={ask.code}
+          foods={ask.foods}
+          onFill={() => {
+            setAsk(undefined);
+            fill(ask.code);
+          }}
+          onOpen={open}
+          onIgnore={() => setAsk(undefined)}
+        />
+      )}
     </form>
   );
 }
 
-export function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? '' : 's'}`;
-}
-
-/** `Used in 3 meals, 1 recipe and 1 quick button: saving changes them too.` */
-export function usedNotice(used: Usages): string {
-  const parts = [
-    used.meals > 0 && plural(used.meals, 'meal'),
-    used.recipes > 0 && plural(used.recipes, 'recipe'),
-    used.quickButtons > 0 && plural(used.quickButtons, 'quick button'),
-  ].filter((p): p is string => typeof p === 'string');
-  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
-  return `Used in ${list}: saving changes them too.`;
-}
-
-/** A hint when label kcal and the macros disagree by more than 15%: likely a typo. */
-function macroHint(v: NutrientValues): string {
-  const { kcal, protein, fat, carbs } = v;
-  if (kcal === undefined || protein === undefined || fat === undefined || carbs === undefined) {
-    return '';
-  }
-  const fromMacros = 4 * protein + 4 * carbs + 9 * fat;
-  const larger = Math.max(kcal, fromMacros);
-  if (larger < 20 || Math.abs(kcal - fromMacros) <= 0.15 * larger) return '';
-  return `The macros give about ${formatNumber(fromMacros, 0)} kcal: check for a typo.`;
-}
-
-type ScanStatus =
-  | { kind: 'known'; code: string; product: { id: string; name: string } }
-  | { kind: 'looking'; code: string }
-  | { kind: 'result'; code: string; result: LookupResult };
-
-/** What happened to a scanned barcode. */
-function ScanMessage({
-  status,
-  onAdd,
+/**
+ * A scan in a food form with data: fill this food from it, open a food that has the barcode
+ * (this form goes), or ignore it.
+ */
+function ScanAsk({
+  code,
+  foods,
+  onFill,
+  onOpen,
+  onIgnore,
 }: {
-  status: ScanStatus;
-  /** Opened from a meal or recipe: add the known product there instead of opening it. */
-  onAdd?: (food: string) => void;
+  code: string;
+  foods: readonly FoodEntry[];
+  onFill: () => void;
+  onOpen: (food: FoodEntry) => void;
+  onIgnore: () => void;
 }) {
-  if (status.kind === 'known') {
-    const { id } = status.product;
-    return (
-      <div class="notice">
-        <p>
-          Already in your library: <strong>{status.product.name}</strong>
-        </p>
-        <div class="actions">
-          <button
-            type="button"
-            class="button primary"
-            onClick={() => (onAdd ? onAdd(id) : replaceRoute(`/product/${id}`))}
-          >
-            {onAdd ? 'Add it' : 'Open it'}
-          </button>
-        </div>
+  return (
+    <Popup title={`Barcode ${code}`}>
+      <div class="actions column">
+        <button type="button" class="button primary" onClick={onFill}>
+          Fill this food from it
+        </button>
       </div>
+      {foods.length > 0 && (
+        <ul class="food-list">
+          {foods.map((food) => (
+            <li key={food.id}>
+              <button
+                type="button"
+                class={food.deleted ? 'food-row deleted' : 'food-row'}
+                onClick={() => onOpen(food)}
+              >
+                <span class="food-name">{food.label}</span>
+                <span class="food-per100">{foodSummary(food)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div class="actions">
+        <button type="button" class="button" onClick={onIgnore}>
+          Ignore
+        </button>
+      </div>
+    </Popup>
+  );
+}
+
+function ScanMessage({ status }: { status: ScanStatus }) {
+  if (status.kind === 'looking') return <p class="notice">Looking up {status.code}…</p>;
+  if (status.kind === 'filled') {
+    return (
+      <p class="notice">
+        Filled from Open Food Facts, per 100 {status.base}: check the values against the label.
+      </p>
     );
   }
-  if (status.kind === 'looking') return <p class="notice">Looking up {status.code}…</p>;
-  const { result } = status;
-  const text =
-    result.kind === 'found'
-      ? `Filled from Open Food Facts, per 100 ${result.data.liquid ? 'ml' : 'g'}: check the values against the label.`
-      : result.kind === 'not-found'
-        ? `${status.code} isn’t in Open Food Facts. Enter the product from its label.`
-        : result.kind === 'offline'
-          ? `Offline: couldn’t look up ${status.code}. Enter the product from its label.`
-          : 'Couldn’t reach Open Food Facts. Enter the product from its label.';
-  return <p class="notice">{text}</p>;
+  const { code, result } = status;
+  const why =
+    result.kind === 'not-found'
+      ? `${code} is not in Open Food Facts`
+      : result.kind === 'offline'
+        ? `Offline: could not look up ${code}`
+        : 'Could not reach Open Food Facts';
+  return <p class="notice">{why}. The barcode is not attached.</p>;
 }

@@ -13,6 +13,7 @@
   --quick: #1f7a4d;
   --recipe: #f2a43a;
   --danger: #ff6b5b;
+  --warn: #f2a43a;
   --kcal: #4cc38a;
   --protein: #6aa1ff;
   --fat: #f2bf4a;
@@ -291,8 +292,7 @@ select.input.base {
   min-width: 0;
 }
 
-.nutrient-grid,
-.yield {
+.nutrient-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
@@ -300,6 +300,12 @@ select.input.base {
 
 .error {
   color: var(--danger);
+  font-size: 0.875rem;
+}
+
+/* A name to check: it does not stop the save. */
+.warning {
+  color: var(--warn);
   font-size: 0.875rem;
 }
 
@@ -333,22 +339,19 @@ select.input.base {
   align-items: center;
 }
 
-/* 1 [piece] = [60] g × */
-.unit-fields.product {
+/* 1 [slice] = [30] g × */
+.unit-row > .unit-fields {
   grid-template-columns: auto 1fr auto 6em auto auto;
-}
-
-/* makes [6] [servings] × */
-.unit-fields.recipe {
-  grid-template-columns: auto 6em 1fr auto;
 }
 
 .unit-fields.product.new {
   grid-template-columns: auto 1fr auto 6em auto;
 }
 
-.unit-fields.recipe.new {
-  grid-template-columns: auto 6em 1fr;
+/* (deleted) jar · 400 g */
+.unit-deleted {
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 
 .unit-one {
@@ -977,8 +980,19 @@ select.input.base {
   font-size: 0.875rem;
 }
 
+a.barcode-digits {
+  text-decoration: none;
+}
+
+.barcodes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* Its × lines up with the other ×s, at the edge. */
 .barcode > .icon-button {
+  margin-left: auto;
   margin-right: -12px;
 }
 

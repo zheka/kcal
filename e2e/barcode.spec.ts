@@ -9,7 +9,7 @@ test.use({
   permissions: ['camera'],
 });
 
-test('scans a barcode, looks it up and fills the new product', async ({ seeded: page }) => {
+test('scans a barcode, looks it up and fills the new food', async ({ seeded: page }) => {
   await page.addInitScript((code) => {
     let frames = 0;
     (window as unknown as { BarcodeDetector: unknown }).BarcodeDetector = class {
@@ -40,7 +40,7 @@ test('scans a barcode, looks it up and fills the new product', async ({ seeded: 
     });
   });
 
-  await page.goto('#/product/new');
+  await page.goto('#/new-food');
   await page.getByRole('button', { name: 'Scan barcode' }).click();
   const scanner = page.getByRole('dialog', { name: 'Scan barcode' });
   await expect(scanner).toBeVisible();
@@ -79,7 +79,7 @@ test('the scanner closes with ×, turning the camera off', async ({ seeded: page
       return stream;
     };
   });
-  await page.goto('#/product/new');
+  await page.goto('#/new-food');
   await page.getByRole('button', { name: 'Scan barcode' }).click();
   await expect
     .poll(() => page.evaluate(() => !!document.querySelector('video')?.srcObject))
@@ -89,7 +89,7 @@ test('the scanner closes with ×, turning the camera off', async ({ seeded: page
     .getByRole('button', { name: 'Close' })
     .click();
   await expect(page.getByRole('dialog', { name: 'Scan barcode' })).toBeHidden();
-  await expect(page.getByRole('heading', { name: 'New product' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'New food' })).toBeVisible();
   // one stream, its track ended (allowing the browser a moment to report it)
   await expect
     .poll(
@@ -120,7 +120,7 @@ test('closing while the camera is still starting turns it off too', async ({ see
       return stream;
     };
   });
-  await page.goto('#/product/new');
+  await page.goto('#/new-food');
   await page.getByRole('button', { name: 'Scan barcode' }).click();
   await page
     .getByRole('dialog', { name: 'Scan barcode' })

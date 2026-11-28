@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import { dropDraft } from './drafts';
 import { DayNav, DayScreen } from './DayScreen';
+import { FoodScreen } from './FoodForm';
 import { GoalsScreen } from './GoalsScreen';
 import { LibraryScreen } from './LibraryScreen';
 import { CloseIcon, MenuIcon } from './icons';
@@ -45,9 +46,9 @@ function viewOf(screen: Screen, path: string): View {
     case 'library':
       return { title: 'Library', body: <LibraryScreen /> };
     case 'new-food':
-      return { title: 'New food', body: <NotPorted /> };
+      return { title: 'New food', body: <FoodScreen path={path} /> };
     case 'food':
-      return { title: 'Food', body: <NotPorted /> };
+      return { title: 'Food', body: <FoodScreen path={path} id={screen.id} /> };
     case 'goals':
       return { title: 'Goals', body: <GoalsScreen path={path} /> };
     case 'settings':

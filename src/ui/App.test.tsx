@@ -55,8 +55,8 @@ const title = () => screen.getByRole('heading', { level: 1 }).textContent;
 
 describe('routes', () => {
   it('shows the screen of the route: each 0.2 screen is not ported yet', async () => {
-    start(storeWith(), '/food/f1');
-    expect(title()).toBe('Food');
+    start(storeWith(), '/meal/m1');
+    expect(title()).toBe('Meal');
     expect(await screen.findByText('Not ported yet.')).toBeTruthy();
   });
 

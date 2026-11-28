@@ -151,34 +151,22 @@ test.describe('meal composer', () => {
 });
 
 test.describe('forms', () => {
-  test('recipe form: ingredients with amounts and units, units, totals', async ({
-    seeded: page,
-  }) => {
-    await page.goto('#/recipe/oats');
-    await expectNoHorizontalScroll(page);
-    for (const food of ['oat flakes', 'milk 1.5%', 'honey']) {
-      await expectOnScreen(page.getByLabel(`Amount of ${food}`));
-      await expectOnScreen(page.getByLabel(`Unit of ${food}`));
-    }
-    await expect(page.getByLabel('Unit name')).toHaveValue('bowl');
-    await expectOnScreen(page.getByRole('button', { name: 'Save' }));
-  });
-
-  test('product form: every nutrient and unit field fits', async ({ seeded: page }) => {
-    await page.goto('#/product/coffee');
+  test('food form: every nutrient and unit field fits', async ({ seeded: page }) => {
+    await page.goto('#/food/coffee');
     await expectNoHorizontalScroll(page);
     for (const label of [
       'kcal',
       'Protein (g)',
       'Fat (g)',
       'Carbs (g)',
+      'Fiber (g)',
       'Water (ml)',
       'Per amount',
       'Per unit',
     ]) {
       await expectOnScreen(page.getByLabel(label, { exact: true }));
     }
-    for (const label of ['per g', 'per ml']) {
+    for (const label of ['g', 'ml']) {
       await expectOnScreen(page.getByRole('button', { name: label, exact: true }));
     }
     for (const unit of await page.getByLabel('Unit name').all()) await expect(unit).toBeVisible();
@@ -189,8 +177,7 @@ test.describe('forms', () => {
     ['menu', '#/menu'],
     ['goals', '#/goals'],
     ['settings', '#/settings'],
-    ['new product', '#/product/new'],
-    ['new recipe', '#/recipe/new'],
+    ['new food', '#/new-food'],
   ] as const) {
     test(`${name} fits the screen`, async ({ seeded: page }) => {
       await page.goto(route);
