@@ -1,13 +1,13 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { snapshot } from '../core/testData';
+import { egg, snapshot } from '../core/testData';
 import type { Settings } from '../data/settings';
-import { createStore } from '../data/store';
+import { createStore, type Store } from '../data/store';
 import type { DriveApi, DriveFile } from '../drive/api';
 import type { DriveAuth } from '../drive/auth';
-import { createDriveBackup, SETTING, watchWrites } from '../drive/backup';
+import { createDriveBackup, SETTING, watchWrites, type Setup } from '../drive/backup';
 import { App } from './App';
 import { DriveContext, when } from './DriveBackup';
 import { navigate } from './router';
@@ -18,38 +18,51 @@ afterEach(() => {
   history.replaceState(null, '', '#/');
 });
 
+const ME = 'me@example.com';
 const OLD: DriveFile = {
   id: 'old',
   name: 'kcal-backup.json',
   modifiedAt: Date.parse('2026-11-20T09:30:00'),
 };
+const setup = (patch: Partial<Setup> = {}): Setup => ({
+  account: ME,
+  changed_since_last_backup: false,
+  file: { id: 'old', name: 'kcal-backup.json' },
+  last_backup_at: OLD.modifiedAt,
+  on: true,
+  ...patch,
+});
 
-async function start(path: string, saved?: object, token?: string) {
-  const values: Record<string, string> = saved ? { [SETTING]: JSON.stringify(saved) } : {};
+async function start(path: string, opts: { saved?: Setup; token?: string; files?: DriveFile[] }) {
+  const values: Record<string, string> = opts.saved
+    ? { [SETTING]: JSON.stringify(opts.saved) }
+    : {};
   const settings: Settings = {
     get: async (n) => ({ ok: true, value: values[n] }),
     set: async (n, v) => {
-      values[n] = v;
+      if (v) values[n] = v;
+      else delete values[n];
       return { ok: true, value: undefined };
     },
   };
-  let current = token;
+  let current = opts.token;
   const auth: DriveAuth = {
     token: () => current,
-    signIn: vi.fn(async () => {
+    signIn: vi.fn<DriveAuth['signIn']>(async () => {
       current = 'tok';
-      return { ok: true as const, token: 'tok' };
+      return { ok: true, token: 'tok' };
     }),
     drop: () => (current = undefined),
     preload: () => undefined,
   };
   const api = {
-    list: vi.fn(async () => ({ ok: true as const, value: [OLD] })),
-    create: vi.fn(async () => ({
-      ok: true as const,
-      value: { id: 'new', name: 'kcal-backup.json', modifiedAt: 0 },
+    account: vi.fn<DriveApi['account']>(async () => ({ ok: true, value: ME })),
+    list: vi.fn<DriveApi['list']>(async () => ({ ok: true, value: opts.files ?? [OLD] })),
+    create: vi.fn<DriveApi['create']>(async (_t, name) => ({
+      ok: true,
+      value: { id: 'new', name, modifiedAt: 0 },
     })),
-    update: vi.fn(async (_t: string, id: string) => ({ ok: true as const, value: { ...OLD, id } })),
+    update: vi.fn<DriveApi['update']>(async (_t, id) => ({ ok: true, value: { ...OLD, id } })),
   } satisfies DriveApi;
   const raw = createStore({ factory: new IDBFactory() });
   await raw.importAll(snapshot());
@@ -72,51 +85,101 @@ async function start(path: string, saved?: object, token?: string) {
       </DriveContext.Provider>
     </StoreContext.Provider>,
   );
-  return { api, auth, values, store };
+  const kept = () => JSON.parse(values[SETTING] ?? 'null') as Setup | null;
+  return { api, auth, kept, store };
 }
 
-const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+const write = (store: Store) =>
+  store.apply({ foods: [egg] }, { foods: [{ ...egg, name: 'Eggs' }] });
 
-describe('Drive backup in Settings', () => {
-  it('lists kcal’s files, and creating one turns the backup on', async () => {
-    const { api, auth, values } = await start('/settings');
-    click('Choose a Drive file');
-    await screen.findByText('kcal-backup.json');
-    expect(auth.signIn).toHaveBeenCalledOnce();
-    expect(screen.getByText(`changed ${when(OLD.modifiedAt)}`)).toBeTruthy();
-    click('Create new file');
-    await screen.findByText(/^Backed up today/);
-    expect(api.create).toHaveBeenCalledOnce();
-    expect(JSON.parse(values[SETTING]!)).toMatchObject({ file: { id: 'new' }, pending: false });
+describe('Drive backup: set up', () => {
+  it("Set up signs in and shows kcal's files and a new file in a popup", async () => {
+    const { auth } = await start('/settings', {});
+    click('Set up');
+    const popup = await screen.findByRole('dialog', { name: 'Back up to' });
+    expect(auth.signIn).toHaveBeenCalledWith({ chooseAccount: true });
+    expect(within(popup).getByText(`Account: ${ME}`)).toBeTruthy();
+    expect(within(popup).getByText(`changed ${when(OLD.modifiedAt)}`)).toBeTruthy();
+    // The offered name is taken: the popup says so.
+    expect(within(popup).getByText(/already exists/)).toBeTruthy();
   });
 
-  it('choosing an existing file backs up to it at once', async () => {
-    const { api } = await start('/settings');
-    click('Choose a Drive file');
-    fireEvent.click(await screen.findByRole('button', { name: /kcal-backup\.json/ }));
+  it('a new file, named: the backup goes there and the setup is working', async () => {
+    const { api, kept } = await start('/settings', { files: [] });
+    click('Set up');
+    const popup = await screen.findByRole('dialog', { name: 'Back up to' });
+    expect(within(popup).getByText('No kcal backup files in this account yet.')).toBeTruthy();
+    fireEvent.input(within(popup).getByLabelText('New file'), { target: { value: 'food log' } });
+    fireEvent.click(within(popup).getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.create.mock.calls[0]![1]).toBe('food log.json');
+    expect(screen.getByText('food log.json')).toBeTruthy();
+    expect(screen.getByText(/^Backed up today/)).toBeTruthy();
+    expect(kept()).toMatchObject({ account: ME, on: true, file: { id: 'new' } });
+  });
+
+  it('an existing file: overwritten at once', async () => {
+    const { api } = await start('/settings', {});
+    click('Set up');
+    const popup = await screen.findByRole('dialog', { name: 'Back up to' });
+    fireEvent.click(within(popup).getByRole('button', { name: /kcal-backup\.json/ }));
     await screen.findByText(/^Backed up today/);
     expect(api.update.mock.calls[0]![1]).toBe('old');
   });
 
-  it('stops: the section offers to choose a file again', async () => {
-    await start('/settings', { file: OLD, pending: false, last_at: OLD.modifiedAt });
+  it('Cancel saves nothing', async () => {
+    const { kept } = await start('/settings', {});
+    click('Set up');
+    await screen.findByRole('dialog', { name: 'Back up to' });
+    click('Cancel');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Set up' })).toBeTruthy();
+    expect(kept()).toBeNull();
+  });
+});
+
+describe('Drive backup: working and stopped', () => {
+  it('working shows the file, the account, the last backup and Stop (double tap)', async () => {
+    await start('/settings', { saved: setup() });
+    expect(screen.getByText('kcal-backup.json')).toBeTruthy();
+    expect(screen.getByText(ME)).toBeTruthy();
     expect(screen.getByText(`Backed up ${when(OLD.modifiedAt)}.`)).toBeTruthy();
-    click('Stop');
-    await screen.findByRole('button', { name: 'Choose a Drive file' });
+    expect(screen.queryByRole('button', { name: /Reset/ })).toBeNull();
+    click('Stop the Drive backup');
+    click('Tap again to stop');
+    await screen.findByText(`Stopped. Last backup: ${when(OLD.modifiedAt)}.`);
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy();
+  });
+
+  it('Reset (double tap) goes back to Set up', async () => {
+    const { kept } = await start('/settings', { saved: setup({ on: false }) });
+    click('Reset the Drive backup');
+    click('Tap again to reset');
+    await screen.findByRole('button', { name: 'Set up' });
+    expect(kept()).toBeNull();
   });
 });
 
 describe('Drive backup line', () => {
-  it('shows on the day while a backup waits for sign-in; Sign in backs it up', async () => {
-    const { api } = await start('/', { file: OLD, pending: true });
-    expect(screen.getByText('Drive backup is waiting.')).toBeTruthy();
-    click('Sign in');
+  it('shows when a change waits for a sign-in; Resume backs it up', async () => {
+    const { api, store } = await start('/', { saved: setup() });
+    expect(screen.queryByRole('status')).toBeNull(); // nothing changed: working
+    await write(store);
+    const line = await screen.findByRole('status');
+    expect(line.textContent).toContain('Drive backup stopped: sign in to back up.');
+    fireEvent.click(within(line).getByRole('button', { name: 'Resume' }));
     await waitFor(() => expect(api.update).toHaveBeenCalledOnce());
-    expect(screen.queryByText('Drive backup is waiting.')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
   });
 
-  it('does not show without a file', async () => {
-    await start('/');
-    expect(screen.queryByText('Drive backup is waiting.')).toBeNull();
+  it('does not show when the user stopped it', async () => {
+    await start('/', { saved: setup({ on: false, changed_since_last_backup: true }) });
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('says why kcal stopped it', async () => {
+    await start('/', { saved: setup({ on: false, stopped_because: 'gone' }) });
+    expect(screen.getByRole('status').textContent).toContain('the file is gone from Drive');
   });
 });

@@ -3,7 +3,7 @@ import { expect, expectNoHorizontalScroll, expectOnScreen, test } from './fixtur
 
 /**
  * The Drive backup's screens (docs/drive-backup.md), with Google faked: its sign-in script
- * answers with a token at once, and the Drive API with one backup file.
+ * answers with a token at once, and the Drive API with one account and one backup file.
  */
 
 const FAKE_GIS = `window.google = { accounts: { oauth2: {
@@ -12,6 +12,7 @@ const FAKE_GIS = `window.google = { accounts: { oauth2: {
   hasGrantedAllScopes: () => true,
 } } };`;
 
+const ACCOUNT = 'someone@example.com';
 const FILE = {
   id: 'f1',
   name: 'kcal-backup.json',
@@ -26,16 +27,20 @@ async function fakeGoogle(page: Page): Promise<string[]> {
     route.fulfill({ contentType: 'text/javascript', body: FAKE_GIS }),
   );
   await page.route('https://www.googleapis.com/**', async (route) => {
-    const request = route.request();
-    if (request.url().includes('/upload/')) uploads.push(request.postData() ?? '');
-    const body = request.url().includes('/upload/') ? FILE : { files: [FILE] };
+    const url = route.request().url();
+    let body: object = { files: [FILE] };
+    if (url.includes('/about')) body = { user: { emailAddress: ACCOUNT } };
+    if (url.includes('/upload/')) {
+      uploads.push(route.request().postData() ?? '');
+      body = FILE;
+    }
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
   });
   return uploads;
 }
 
-/** Runs in the page: the device setting of the Drive backup, as the app keeps it. */
-function seedDriveSetting(page: Page, value: object): Promise<void> {
+/** Runs in the page: the Drive backup's setup, as the app keeps it. */
+function seedSetup(page: Page, value: object): Promise<void> {
   return page.evaluate(
     (value) =>
       new Promise<void>((resolve, reject) => {
@@ -57,56 +62,79 @@ function seedDriveSetting(page: Page, value: object): Promise<void> {
   );
 }
 
+const SETUP = {
+  account: ACCOUNT,
+  changed_since_last_backup: false,
+  file: { id: 'f1', name: 'kcal-backup.json' },
+  last_backup_at: Date.parse('2026-11-20T09:30:00.000Z'),
+  on: true,
+};
+
 /** A screenshot for a person to look at, when KCAL_SHOTS names a folder. */
 async function shot(page: Page, name: string) {
   const dir = process.env.KCAL_SHOTS;
   if (dir) await page.screenshot({ path: `${dir}/${name}.png` });
 }
 
+/** The section and its buttons, each on screen and big enough to tap. */
+async function expectTappable(page: Page, names: string[]) {
+  await expectNoHorizontalScroll(page);
+  for (const name of names) {
+    const button = page.getByRole('button', { name, exact: true });
+    await expectOnScreen(button);
+    expect((await button.boundingBox())!.height, `${name} is too small`).toBeGreaterThanOrEqual(48);
+  }
+}
+
+const section = (page: Page) =>
+  page.locator('section', { has: page.getByRole('heading', { name: 'Google Drive' }) });
+
 test.describe('Drive backup', () => {
-  test('choose a file in Settings: the list, then a new file backed up', async ({
-    seeded: page,
-  }) => {
+  test('Set up: the popup, then a new file backed up', async ({ seeded: page }) => {
     const uploads = await fakeGoogle(page);
     await page.goto('#/settings');
-    const section = page.locator('section', {
-      has: page.getByRole('heading', { name: 'Google Drive' }),
-    });
-    await section.scrollIntoViewIfNeeded();
-    await shot(page, 'drive-off');
-    await section.getByRole('button', { name: 'Choose a Drive file' }).click();
-    const choice = section.getByRole('button', { name: /kcal-backup\.json/ });
-    await expect(choice).toBeVisible();
-    await expectNoHorizontalScroll(page);
-    await shot(page, 'drive-list');
-    await section.getByRole('button', { name: 'Create new file' }).click();
-    await expect(section.getByText(/^Backed up today/)).toBeVisible();
-    await expectNoHorizontalScroll(page);
-    for (const name of ['Back up now', 'Change file', 'Stop']) {
-      const button = section.getByRole('button', { name });
-      await expectOnScreen(button);
-      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(48);
-    }
-    await shot(page, 'drive-on');
+    await section(page).scrollIntoViewIfNeeded();
+    await shot(page, 'drive-not-set');
+    await section(page).getByRole('button', { name: 'Set up' }).click();
+    const popup = page.getByRole('dialog', { name: 'Back up to' });
+    await expect(popup.getByText(`Account: ${ACCOUNT}`)).toBeVisible();
+    await expectTappable(page, ['Create', 'Cancel']);
+    await expectOnScreen(popup.getByRole('button', { name: /kcal-backup\.json/ }));
+    await shot(page, 'drive-popup');
+    await popup.getByLabel('New file').fill('food log');
+    await popup.getByRole('button', { name: 'Create' }).click();
+    await expect(popup).toBeHidden();
+    await expect(section(page).getByText(/^Backed up today/)).toBeVisible();
+    await expectTappable(page, ['Stop the Drive backup']);
+    await shot(page, 'drive-working');
     expect(uploads).toHaveLength(1);
     expect(uploads[0]).toContain('"version": "kcal 0.3.0"');
   });
 
-  test('the day shows a line while a backup waits for sign-in; Sign in backs it up', async ({
+  test('stopped: Resume and Reset', async ({ seeded: page }) => {
+    await fakeGoogle(page);
+    await page.goto('#/');
+    await seedSetup(page, { ...SETUP, on: false, changed_since_last_backup: true });
+    await page.goto('#/settings');
+    await page.reload();
+    await section(page).scrollIntoViewIfNeeded();
+    await expect(section(page).getByText(/^Stopped\. Last backup/)).toBeVisible();
+    await expectTappable(page, ['Resume', 'Reset the Drive backup']);
+    await shot(page, 'drive-stopped');
+  });
+
+  test('the day shows a line when kcal stopped the backup; Resume backs it up', async ({
     seeded: page,
   }) => {
     const uploads = await fakeGoogle(page);
     await page.goto('#/');
-    await seedDriveSetting(page, { file: { id: 'f1', name: 'kcal-backup.json' }, pending: true });
+    await seedSetup(page, { ...SETUP, changed_since_last_backup: true });
     await page.reload();
-    const line = page.locator('.drive-banner');
-    await expect(line).toBeVisible();
-    await expectNoHorizontalScroll(page);
-    const signIn = line.getByRole('button', { name: 'Sign in' });
-    await expectOnScreen(signIn);
-    expect((await signIn.boundingBox())!.height).toBeGreaterThanOrEqual(48);
-    await shot(page, 'drive-banner');
-    await signIn.click();
+    const line = page.getByRole('status');
+    await expect(line).toContainText('sign in to back up');
+    await expectTappable(page, ['Resume']);
+    await shot(page, 'drive-line');
+    await line.getByRole('button', { name: 'Resume' }).click();
     await expect.poll(() => uploads.length).toBe(1);
     await expect(line).toBeHidden();
   });

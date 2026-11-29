@@ -9,13 +9,24 @@ import { GOOGLE_CLIENT_ID } from '../config';
 
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
-export type SignIn = { ok: true; token: string } | { ok: false; message: string };
+export type SignIn =
+  | { ok: true; token: string }
+  /** Drive access was unticked on Google's consent screen. */
+  | { ok: false; reason: 'access' }
+  | { ok: false; reason: 'failed'; message: string };
+
+export interface SignInOptions {
+  /** Always show Google's account chooser (Set up). */
+  chooseAccount?: boolean;
+  /** The account to go straight to (Resume). */
+  account?: string | undefined;
+}
 
 export interface DriveAuth {
   /** The token, while it is valid. */
   token(): string | undefined;
   /** Signs in (from a tap): Google's popup, closed at once when already allowed. */
-  signIn(): Promise<SignIn>;
+  signIn(options?: SignInOptions): Promise<SignIn>;
   /** Forgets the token: Drive refused it. */
   drop(): void;
   /** Loads Google's script ahead, so a tap's sign-in opens its popup at once. */
@@ -29,7 +40,7 @@ interface TokenResponse {
   error_description?: string;
 }
 interface TokenClient {
-  requestAccessToken(options?: { prompt?: string }): void;
+  requestAccessToken(options?: { prompt?: string; login_hint?: string }): void;
 }
 interface Gis {
   accounts: {
@@ -80,12 +91,12 @@ export function createDriveAuth(now: () => number = Date.now): DriveAuth {
   let current: { token: string; expiresAt: number } | undefined;
   let pending: Promise<SignIn> | undefined;
 
-  async function signIn(): Promise<SignIn> {
+  async function signIn(options: SignInOptions): Promise<SignIn> {
     let gis: Gis;
     try {
       gis = await loadGis();
     } catch (error) {
-      return { ok: false, message: (error as Error).message };
+      return { ok: false, reason: 'failed', message: (error as Error).message };
     }
     return new Promise<SignIn>((resolve) => {
       const client = gis.accounts.oauth2.initTokenClient({
@@ -93,27 +104,32 @@ export function createDriveAuth(now: () => number = Date.now): DriveAuth {
         scope: DRIVE_SCOPE,
         callback: (response) => {
           if (response.error || !response.access_token) {
-            resolve({ ok: false, message: response.error_description ?? response.error ?? '' });
+            const message = response.error_description ?? response.error ?? 'Sign-in failed';
+            resolve({ ok: false, reason: 'failed', message });
             return;
           }
           if (!gis.accounts.oauth2.hasGrantedAllScopes(response, DRIVE_SCOPE)) {
-            resolve({ ok: false, message: 'Drive access was not allowed' });
+            resolve({ ok: false, reason: 'access' });
             return;
           }
           const seconds = Number(response.expires_in) || 3600;
           current = { token: response.access_token, expiresAt: now() + seconds * 1000 };
           resolve({ ok: true, token: response.access_token });
         },
-        error_callback: (error) => resolve({ ok: false, message: popupMessage(error.type) }),
+        error_callback: (error) =>
+          resolve({ ok: false, reason: 'failed', message: popupMessage(error.type) }),
       });
-      client.requestAccessToken({ prompt: '' });
+      client.requestAccessToken({
+        prompt: options.chooseAccount ? 'select_account' : '',
+        ...(options.account && { login_hint: options.account }),
+      });
     });
   }
 
   return {
     token: () => (current && now() < current.expiresAt - MARGIN_MS ? current.token : undefined),
-    signIn: () =>
-      (pending ??= signIn().finally(() => {
+    signIn: (options = {}) =>
+      (pending ??= signIn(options).finally(() => {
         pending = undefined;
       })),
     drop: () => {

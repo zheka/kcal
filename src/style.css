@@ -1133,6 +1133,17 @@ a.barcode-digits {
 
 /* Drive backup */
 
+.drive-setup {
+  display: flex;
+  flex-direction: column;
+}
+
+.drive-new {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .drive-file {
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -1145,6 +1156,9 @@ a.barcode-digits {
   margin: 0;
   padding: 0;
   list-style: none;
+  /* Many files scroll within the popup, which stays on the screen. */
+  max-height: 40vh;
+  overflow-y: auto;
 }
 
 .button.drive-choice {

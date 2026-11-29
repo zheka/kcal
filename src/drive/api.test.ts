@@ -66,4 +66,31 @@ describe('Drive API', () => {
       }).update('t', 'f1', ''),
     ).toEqual({ ok: false, reason: 'error', message: 'Failed to fetch' });
   });
+
+  it('gives the account of the token', async () => {
+    const fetchFn = vi.fn(async () => json({ user: { emailAddress: 'me@example.com' } }));
+    expect(await createDriveApi(fetchFn).account('tok')).toEqual({
+      ok: true,
+      value: 'me@example.com',
+    });
+    expect(String((fetchFn.mock.calls[0] as unknown as [string])[0])).toContain(
+      '/drive/v3/about?fields=user(emailAddress)',
+    );
+  });
+
+  it('tells a token without Drive access from a rate limit', async () => {
+    const forbidden = (reason: string) =>
+      createDriveApi(
+        vi.fn(async () => json({ error: { message: reason, errors: [{ reason }] } }, 403)),
+      );
+    expect(await forbidden('insufficientPermissions').update('t', 'f1', '')).toEqual({
+      ok: false,
+      reason: 'access',
+    });
+    expect(await forbidden('userRateLimitExceeded').update('t', 'f1', '')).toEqual({
+      ok: false,
+      reason: 'error',
+      message: 'userRateLimitExceeded',
+    });
+  });
 });

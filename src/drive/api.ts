@@ -16,6 +16,8 @@ export type DriveFailure =
   | { ok: false; reason: 'auth' }
   /** The file is deleted or in the trash. */
   | { ok: false; reason: 'missing' }
+  /** The token lacks Drive access (unticked on Google's consent screen). */
+  | { ok: false; reason: 'access' }
   /** No network. */
   | { ok: false; reason: 'offline' }
   | { ok: false; reason: 'error'; message: string };
@@ -23,6 +25,8 @@ export type DriveFailure =
 export type DriveResult<T> = { ok: true; value: T } | DriveFailure;
 
 export interface DriveApi {
+  /** The email of the account the token is for. */
+  account(token: string): Promise<DriveResult<string>>;
   /** The backup files kcal created, the newest first. */
   list(token: string): Promise<DriveResult<DriveFile[]>>;
   /** A new backup file `name` with `text`. */
@@ -31,6 +35,7 @@ export interface DriveApi {
   update(token: string, id: string, text: string): Promise<DriveResult<DriveFile>>;
 }
 
+const ABOUT = 'https://www.googleapis.com/drive/v3/about';
 const FILES = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const FIELDS = 'id,name,modifiedTime,trashed';
@@ -49,15 +54,37 @@ function fileOf(raw: Raw): DriveFile {
   };
 }
 
-/** Drive's own message of a failed response, or its status. */
-async function messageOf(response: Response): Promise<string> {
+/** Google's reasons for a token without the scope (403), as opposed to a rate limit. */
+const NO_ACCESS = new Set([
+  'insufficientPermissions',
+  'insufficientFilePermissions',
+  'ACCESS_TOKEN_SCOPE_INSUFFICIENT',
+]);
+
+type ErrorBody = {
+  error?: { message?: unknown; errors?: { reason?: unknown }[]; details?: { reason?: unknown }[] };
+};
+
+/** A failed response: no access, or Drive's own message (or the status). */
+async function failureOf(response: Response): Promise<DriveFailure> {
+  let body: ErrorBody = {};
   try {
-    const body = (await response.json()) as { error?: { message?: unknown } };
-    if (typeof body.error?.message === 'string') return body.error.message;
+    body = (await response.json()) as ErrorBody;
   } catch {
     // not JSON: the status says it
   }
-  return `HTTP ${response.status}`;
+  const reasons = [...(body.error?.errors ?? []), ...(body.error?.details ?? [])].map(
+    (e) => e.reason,
+  );
+  if (response.status === 403 && reasons.some((r) => NO_ACCESS.has(String(r)))) {
+    return { ok: false, reason: 'access' };
+  }
+  const message = body.error?.message;
+  return {
+    ok: false,
+    reason: 'error',
+    message: typeof message === 'string' ? message : `HTTP ${response.status}`,
+  };
 }
 
 export function createDriveApi(fetchFn: Fetch = (...args) => fetch(...args)): DriveApi {
@@ -76,7 +103,7 @@ export function createDriveApi(fetchFn: Fetch = (...args) => fetch(...args)): Dr
     }
     if (response.status === 401) return { ok: false, reason: 'auth' };
     if (response.status === 404) return { ok: false, reason: 'missing' };
-    if (!response.ok) return { ok: false, reason: 'error', message: await messageOf(response) };
+    if (!response.ok) return failureOf(response);
     return { ok: true, value: (await response.json()) as T };
   }
 
@@ -88,6 +115,19 @@ export function createDriveApi(fetchFn: Fetch = (...args) => fetch(...args)): Dr
   };
 
   return {
+    async account(token) {
+      const result = await call<{ user?: { emailAddress?: unknown } }>(
+        `${ABOUT}?fields=user(emailAddress)`,
+        {},
+        token,
+      );
+      if (!result.ok) return result;
+      const email = result.value.user?.emailAddress;
+      return typeof email === 'string'
+        ? { ok: true, value: email }
+        : { ok: false, reason: 'error', message: 'Drive did not say which account' };
+    },
+
     async list(token) {
       const q = `appProperties has { key='${MARK.key}' and value='${MARK.value}' } and trashed=false`;
       const params = new URLSearchParams({

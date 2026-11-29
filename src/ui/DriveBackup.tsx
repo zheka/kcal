@@ -2,8 +2,16 @@ import { createContext } from 'preact';
 import { useContext, useState } from 'preact/hooks';
 import { localDate, localMinuteOf } from '../core/time';
 import type { DriveFile } from '../drive/api';
-import type { DriveBackup, DriveState } from '../drive/backup';
-import { navigate, paths } from './router';
+import {
+  FILE_NAME,
+  fileName,
+  type DriveBackup,
+  type Setup,
+  type StoppedWhy,
+  type WorkingStatus,
+} from '../drive/backup';
+import { ConfirmButton } from './ConfirmButton';
+import { Popup } from './Popup';
 
 /** The Drive backup of the app; none in tests that don't give one (then nothing shows). */
 export const DriveContext = createContext<DriveBackup | null>(null);
@@ -14,200 +22,263 @@ export function when(ms: number, now = new Date()): string {
   return date === localDate(now) ? `today ${time}` : `${date} ${time}`;
 }
 
-/** What the backup is doing, in a line. */
-function statusLine(s: DriveState): string {
-  const last = s.lastAt === undefined ? 'not yet' : when(s.lastAt);
-  switch (s.status) {
-    case 'off':
-      return '';
-    case 'idle':
-      return `Backed up ${last}.`;
-    case 'waiting':
-      return 'Backing up soon…';
-    case 'uploading':
-      return 'Backing up…';
+const lastBackup = (setup: Setup) =>
+  setup.last_backup_at === undefined
+    ? 'No backup yet.'
+    : `Last backup: ${when(setup.last_backup_at)}.`;
+
+/** Why it is stopped, as the end of "Stopped: …". */
+export function stoppedReason(why: StoppedWhy, setup: Setup): string | undefined {
+  switch (why) {
+    case 'you':
+      return undefined;
     case 'sign-in':
-      return `Waiting for sign-in. Last backup: ${last}.`;
-    case 'offline':
-      return `Offline: backs up when online. Last backup: ${last}.`;
-    case 'missing':
-      return 'The file is gone from Drive (deleted or in the trash): choose another.';
-    case 'failed':
-      return `Could not back up${s.message ? `: ${s.message}` : ''}. Last backup: ${last}.`;
+      return 'sign in to back up';
+    case 'gone':
+      return 'the file is gone from Drive (deleted or in the trash)';
+    case 'wrong_account':
+      return `you signed in to another account, not ${setup.account}`;
+    case 'access':
+      return 'Drive access was not allowed';
   }
 }
 
-type Choosing =
-  | { step: 'no' }
-  | { step: 'looking' }
-  | { step: 'list'; files: DriveFile[] }
-  | { step: 'creating' };
+function workingLine(status: WorkingStatus, setup: Setup, message?: string): string {
+  switch (status) {
+    case 'ok':
+      return setup.last_backup_at === undefined
+        ? 'No backup yet.'
+        : `Backed up ${when(setup.last_backup_at)}.`;
+    case 'waiting':
+    case 'uploading':
+      return 'Backing up…';
+    case 'offline':
+      return `Offline: backs up when online. ${lastBackup(setup)}`;
+    case 'failed':
+      return `Could not back up: ${message ?? 'unknown'}. Tries again on the next change. ${lastBackup(setup)}`;
+  }
+}
+
+/** Set up's popup: kcal's files in the account, or a new file. */
+type Choosing = { account: string; files: DriveFile[] };
 
 /** Settings: the file in Drive the backup goes to, after each change. */
 export function DriveSection() {
   const drive = useContext(DriveContext);
-  const [choosing, setChoosing] = useState<Choosing>({ step: 'no' });
+  const [busy, setBusy] = useState(false);
+  const [choosing, setChoosing] = useState<Choosing>();
   const [error, setError] = useState<string>();
   if (!drive) return null;
-  const s = drive.state.value;
-  if (!s.loaded) return null;
+  const view = drive.view.value;
+  if (view.kind === 'loading') return null;
 
-  async function look() {
+  async function setUp() {
+    setBusy(true);
     setError(undefined);
-    setChoosing({ step: 'looking' });
-    const choice = await drive!.files();
-    if (choice.ok) {
-      setChoosing({ step: 'list', files: choice.files });
-    } else {
-      setError(choice.message);
-      setChoosing({ step: 'no' });
-    }
+    const found = await drive!.setUp();
+    setBusy(false);
+    if (found.ok) setChoosing({ account: found.account, files: found.files });
+    else setError(found.message);
   }
 
-  async function create() {
-    setError(undefined);
-    setChoosing({ step: 'creating' });
-    const problem = await drive!.create();
-    setError(problem);
-    setChoosing(problem ? { step: 'list', files: [] } : { step: 'no' });
-  }
-
-  async function use(file: DriveFile) {
-    setError(undefined);
-    setChoosing({ step: 'no' });
-    await drive!.use(file);
-  }
-
-  const busy = choosing.step === 'looking' || choosing.step === 'creating';
+  const shown = error ?? drive.message.value;
 
   return (
-    <section class="section">
+    <section class="section drive-section">
       <h2 class="label">Google Drive</h2>
-      {s.file && choosing.step === 'no' ? (
-        <>
-          <p>
-            Backs up to <b class="drive-file">{s.file.name}</b> after each change.
-          </p>
-          <p class={s.status === 'failed' || s.status === 'missing' ? 'error' : 'hint'}>
-            {statusLine(s)}
-          </p>
-          <div class="actions">
-            {s.status === 'missing' ? null : s.status === 'sign-in' ? (
-              <button type="button" class="button primary" onClick={() => void drive.signIn()}>
-                Sign in
-              </button>
-            ) : (
-              <button
-                type="button"
-                class="button"
-                disabled={s.status === 'uploading'}
-                onClick={() => void drive.backUpNow()}
-              >
-                Back up now
-              </button>
-            )}
-            <button
-              type="button"
-              class={`button ${s.status === 'missing' ? 'primary' : ''}`}
-              onClick={() => void look()}
-            >
-              Change file
-            </button>
-            <button type="button" class="button" onClick={() => void drive.stop()}>
-              Stop
-            </button>
-          </div>
-        </>
-      ) : choosing.step === 'no' ? (
+      {view.kind === 'not-set' ? (
         <>
           <p class="hint">
             Keep a copy of the backup in your Google Drive, updated after each change.
           </p>
           <div class="actions">
-            <button type="button" class="button" onClick={() => void look()}>
-              Choose a Drive file
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          {choosing.step === 'looking' && <p class="hint">Looking for kcal's files…</p>}
-          {choosing.step === 'creating' && <p class="hint">Creating the file…</p>}
-          {choosing.step === 'list' && choosing.files.length > 0 && (
-            <>
-              <p class="hint">
-                kcal's backup files in your Drive. The one you choose is replaced by this app's
-                data.
-              </p>
-              <ul class="drive-files">
-                {choosing.files.map((f) => (
-                  <li key={f.id}>
-                    <button type="button" class="button drive-choice" onClick={() => void use(f)}>
-                      <span class="drive-file">{f.name}</span>
-                      {f.modifiedAt > 0 && <span class="hint">changed {when(f.modifiedAt)}</span>}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {choosing.step === 'list' && choosing.files.length === 0 && (
-            <p class="hint">kcal has no backup files in your Drive yet.</p>
-          )}
-          <div class="actions">
             <button
               type="button"
               class="button primary"
               disabled={busy}
-              onClick={() => void create()}
+              onClick={() => void setUp()}
             >
-              Create new file
-            </button>
-            <button
-              type="button"
-              class="button"
-              disabled={busy}
-              onClick={() => setChoosing({ step: 'no' })}
-            >
-              Cancel
+              Set up
             </button>
           </div>
+          {busy && <p class="hint">Looking for kcal's files…</p>}
+        </>
+      ) : (
+        <>
+          <div class="drive-setup">
+            <span class="drive-file">{view.setup.file.name}</span>
+            <span class="hint">{view.setup.account}</span>
+          </div>
+          {view.kind === 'working' ? (
+            <>
+              <p class={view.status === 'failed' ? 'error' : 'hint'}>
+                {workingLine(view.status, view.setup, view.message)}
+              </p>
+              <div class="actions">
+                <ConfirmButton
+                  label="Stop"
+                  confirmLabel="Tap again to stop"
+                  ariaLabel="Stop the Drive backup"
+                  onConfirm={() => void drive.stop()}
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <p class={view.why === 'you' ? 'hint' : 'warning'}>
+                {stoppedLine(view.why, view.setup)}
+              </p>
+              <div class="actions">
+                <button type="button" class="button primary" onClick={() => void drive.resume()}>
+                  Resume
+                </button>
+                <ConfirmButton
+                  label="Reset"
+                  confirmLabel="Tap again to reset"
+                  ariaLabel="Reset the Drive backup"
+                  class="push-right"
+                  onConfirm={() => void drive.reset()}
+                />
+              </div>
+              <p class="hint">Reset forgets this setup. The file stays in Drive.</p>
+            </>
+          )}
         </>
       )}
-      {(error ?? (choosing.step === 'no' && s.status !== 'failed' && s.message)) && (
-        <p class="error">{error ?? s.message}</p>
+      {shown && <p class="error">{shown}</p>}
+      {choosing && (
+        <ChooseFile
+          choosing={choosing}
+          onChoose={(file) => {
+            setChoosing(undefined);
+            void drive.choose(choosing.account, file);
+          }}
+          onCreate={async (name) => {
+            const problem = await drive.create(choosing.account, name);
+            if (!problem) setChoosing(undefined);
+            return problem;
+          }}
+          onCancel={() => setChoosing(undefined)}
+        />
       )}
     </section>
   );
 }
 
+function stoppedLine(why: StoppedWhy, setup: Setup): string {
+  const reason = stoppedReason(why, setup);
+  const changed = setup.changed_since_last_backup && setup.last_backup_at !== undefined;
+  return [
+    reason ? `Stopped: ${reason}.` : 'Stopped.',
+    lastBackup(setup),
+    changed ? 'Changed since then.' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** The popup of Set up: an existing file of kcal's in the account, or a new one. */
+function ChooseFile(props: {
+  choosing: Choosing;
+  onChoose: (file: DriveFile) => void;
+  onCreate: (name: string) => Promise<string | undefined>;
+  onCancel: () => void;
+}) {
+  const { account, files } = props.choosing;
+  const [name, setName] = useState(FILE_NAME);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string>();
+  const final = fileName(name);
+  const exists = files.some((f) => f.name === final);
+
+  async function create() {
+    setCreating(true);
+    setError(undefined);
+    const problem = await props.onCreate(final);
+    setCreating(false);
+    setError(problem);
+  }
+
+  return (
+    <Popup title="Back up to">
+      <p class="hint">Account: {account}</p>
+      {files.length > 0 ? (
+        <>
+          <p class="hint">kcal's files. The one you choose is replaced by this phone's data.</p>
+          <ul class="drive-files">
+            {files.map((f) => (
+              <li key={f.id}>
+                <button
+                  type="button"
+                  class="button drive-choice"
+                  disabled={creating}
+                  onClick={() => props.onChoose(f)}
+                >
+                  <span class="drive-file">{f.name}</span>
+                  {f.modifiedAt > 0 && <span class="hint">changed {when(f.modifiedAt)}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p class="hint">No kcal backup files in this account yet.</p>
+      )}
+      <form
+        class="drive-new"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (final && !creating) void create();
+        }}
+      >
+        <label class="label" for="drive-new-name">
+          New file
+        </label>
+        <div class="actions key-field">
+          <input
+            id="drive-new-name"
+            class="input"
+            autoComplete="off"
+            value={name}
+            onInput={(e) => setName(e.currentTarget.value)}
+          />
+          <button type="submit" class="button primary" disabled={!final || creating}>
+            Create
+          </button>
+        </div>
+        {exists && <p class="warning">{final} already exists: tap it above to use it.</p>}
+        {creating && <p class="hint">Creating the file…</p>}
+        {error && <p class="error">{error}</p>}
+      </form>
+      <div class="actions">
+        <button type="button" class="button" disabled={creating} onClick={props.onCancel}>
+          Cancel
+        </button>
+      </div>
+    </Popup>
+  );
+}
+
 /**
- * The shell's line while a backup waits for a tap (sign-in) or a new file; on every screen but
- * Settings, which says it in its own section.
+ * The shell's line while kcal stopped the backup for a reason (not the user's Stop), with
+ * Resume; on every screen but Settings, which says it in its own section.
  */
 export function DriveBanner(props: { onSettings: boolean }) {
   const drive = useContext(DriveContext);
   if (!drive || props.onSettings) return null;
-  const { status, message } = drive.state.value;
-  if (status === 'sign-in') {
-    return (
-      <div class="drive-banner">
-        <span>{message ? `Drive backup: ${message}` : 'Drive backup is waiting.'}</span>
-        <button type="button" class="button link" onClick={() => void drive.signIn()}>
-          Sign in
-        </button>
-      </div>
-    );
-  }
-  if (status === 'missing') {
-    return (
-      <div class="drive-banner">
-        <span>The Drive backup file is gone.</span>
-        <button type="button" class="button link" onClick={() => navigate(paths.settings())}>
-          Settings
-        </button>
-      </div>
-    );
-  }
-  return null;
+  const view = drive.view.value;
+  if (view.kind !== 'stopped' || view.why === 'you') return null;
+  const message = drive.message.value;
+  return (
+    <div class="drive-banner" role="status">
+      <span>
+        {message
+          ? `Drive backup: ${message}`
+          : `Drive backup stopped: ${stoppedReason(view.why, view.setup)}.`}
+      </span>
+      <button type="button" class="button link" onClick={() => void drive.resume()}>
+        Resume
+      </button>
+    </div>
+  );
 }
