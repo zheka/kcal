@@ -128,6 +128,16 @@ describe('Drive backup: set up', () => {
     expect(api.update.mock.calls[0]![1]).toBe('old');
   });
 
+  it('a sign-in Google never answers does not hold Set up', async () => {
+    const { auth } = await start('/settings', {});
+    vi.mocked(auth.signIn).mockImplementationOnce(() => new Promise(() => undefined));
+    click('Set up');
+    await screen.findByText("Looking for kcal's files…");
+    click('Set up'); // again: a new sign-in
+    await screen.findByRole('dialog', { name: 'Back up to' });
+    expect(auth.signIn).toHaveBeenCalledTimes(2);
+  });
+
   it('Cancel saves nothing', async () => {
     const { kept } = await start('/settings', {});
     click('Set up');

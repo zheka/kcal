@@ -1,5 +1,5 @@
 import { createContext } from 'preact';
-import { useContext, useState } from 'preact/hooks';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { localDate, localMinuteOf } from '../core/time';
 import type { DriveFile } from '../drive/api';
 import {
@@ -68,14 +68,20 @@ export function DriveSection() {
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState<Choosing>();
   const [error, setError] = useState<string>();
+  /** The number of the newest Set up: an older one that answers late is ignored. */
+  const newestRef = useRef(0);
+  useEffect(() => drive?.preload(), [drive]);
   if (!drive) return null;
   const view = drive.view.value;
   if (view.kind === 'loading') return null;
 
+  // Set up stays enabled while it waits: a sign-in Google never answers must not hold it.
   async function setUp() {
+    const number = ++newestRef.current;
     setBusy(true);
     setError(undefined);
     const found = await drive!.setUp();
+    if (number !== newestRef.current) return;
     setBusy(false);
     if (found.ok) setChoosing({ account: found.account, files: found.files });
     else setError(found.message);
@@ -92,12 +98,7 @@ export function DriveSection() {
             Keep a copy of the backup in your Google Drive, updated after each change.
           </p>
           <div class="actions">
-            <button
-              type="button"
-              class="button primary"
-              disabled={busy}
-              onClick={() => void setUp()}
-            >
+            <button type="button" class="button primary" onClick={() => void setUp()}>
               Set up
             </button>
           </div>

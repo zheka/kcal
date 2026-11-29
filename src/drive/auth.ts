@@ -89,7 +89,6 @@ function popupMessage(type: string | undefined): string {
 
 export function createDriveAuth(now: () => number = Date.now): DriveAuth {
   let current: { token: string; expiresAt: number } | undefined;
-  let pending: Promise<SignIn> | undefined;
 
   async function signIn(options: SignInOptions): Promise<SignIn> {
     let gis: Gis;
@@ -128,10 +127,9 @@ export function createDriveAuth(now: () => number = Date.now): DriveAuth {
 
   return {
     token: () => (current && now() < current.expiresAt - MARGIN_MS ? current.token : undefined),
-    signIn: (options = {}) =>
-      (pending ??= signIn(options).finally(() => {
-        pending = undefined;
-      })),
+    // Each tap its own request, never one shared: Google may never answer a popup it lost
+    // track of, and a shared request would then hold every later tap.
+    signIn: (options = {}) => signIn(options),
     drop: () => {
       current = undefined;
     },

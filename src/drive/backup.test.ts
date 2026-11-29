@@ -171,6 +171,15 @@ describe('Drive backup: working', () => {
     expect(kept()).toMatchObject({ changed_since_last_backup: false, last_backup_at: NOW });
   });
 
+  it('a write before the setup is read still owes a backup', async () => {
+    const { drive, api, kept } = setupWith({ token: 't', saved: setup() });
+    const starting = drive.start();
+    drive.noteWrite(); // before the setup is read
+    await starting;
+    await vi.waitFor(() => expect(api.update).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(kept()).toMatchObject({ changed_since_last_backup: false }));
+  });
+
   it('signed out with nothing changed is still working', async () => {
     const { drive } = setupWith({ saved: setup() });
     await drive.start();

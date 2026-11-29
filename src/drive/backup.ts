@@ -59,6 +59,8 @@ export interface DriveBackup {
   start(): Promise<void>;
   /** The store wrote. */
   noteWrite(): void;
+  /** Loads Google's sign-in ahead, so a tap opens its popup at once (Settings). */
+  preload(): void;
   /** From a tap: signs in with the account chooser and finds kcal's files. Saves nothing. */
   setUp(): Promise<Found>;
   /** The setup with an existing file, which the backup overwrites at once. */
@@ -175,6 +177,8 @@ export function createDriveBackup(options: DriveBackupOptions): DriveBackup {
   let running: Promise<void> | undefined;
   let again = false;
   let started: Promise<void> | undefined;
+  /** A write before the setup was read: it changes the setup once read. */
+  let earlyWrite = false;
 
   /** Keeps `setup` (none: forgets it), in memory and in the settings. */
   async function keep(setup: Setup | undefined): Promise<void> {
@@ -317,6 +321,10 @@ export function createDriveBackup(options: DriveBackupOptions): DriveBackup {
           message.value = `Could not read the setup: ${storeMessage(result)}`;
         }
         set({ loaded: true, setup: result.ok ? parseSetup(result.value) : undefined });
+        const read = state.value.setup;
+        if (earlyWrite && read && !read.changed_since_last_backup) {
+          await keep({ ...read, changed_since_last_backup: true });
+        }
         const events = options.events ?? window;
         const retry = () => {
           if (owed()) void flush();
@@ -330,8 +338,11 @@ export function createDriveBackup(options: DriveBackupOptions): DriveBackup {
       })());
     },
 
+    preload: () => auth.preload(),
+
     noteWrite() {
       writes++;
+      if (!state.value.loaded) earlyWrite = true;
       const { setup } = state.value;
       if (!setup) return;
       if (!setup.changed_since_last_backup)
@@ -378,9 +389,9 @@ export function createDriveBackup(options: DriveBackupOptions): DriveBackup {
       if (!name) return 'The file needs a name';
       const token = auth.token();
       if (!token) return 'The sign-in has expired: set up again';
+      const seen = writes; // before the read: a write after it stays changed
       const records = await store.exportAll();
       if (!records.ok) return `Could not read the data: ${storeMessage(records)}`;
-      const seen = writes;
       const result = await api.create(token, name, backupJson(records.value, now()));
       if (!result.ok) return `Could not create the file: ${driveMessage(result)}`;
       set({ needsSignIn: false, problem: undefined });
