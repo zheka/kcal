@@ -150,6 +150,10 @@ describe('Drive backup: working and stopped', () => {
     click('Tap again to stop');
     await screen.findByText(`Stopped. Last backup: ${when(OLD.modifiedAt)}.`);
     expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy();
+    // Reset is not armed by Stop's second tap.
+    expect(screen.getByRole('button', { name: 'Reset the Drive backup' }).textContent).toBe(
+      'Reset',
+    );
   });
 
   it('Reset (double tap) goes back to Set up', async () => {

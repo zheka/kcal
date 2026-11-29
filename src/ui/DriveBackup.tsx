@@ -115,7 +115,9 @@ export function DriveSection() {
                 {workingLine(view.status, view.setup, view.message)}
               </p>
               <div class="actions">
+                {/* Keyed: Stop and Reset are different buttons, never one reused. */}
                 <ConfirmButton
+                  key="stop"
                   label="Stop"
                   confirmLabel="Tap again to stop"
                   ariaLabel="Stop the Drive backup"
@@ -133,6 +135,7 @@ export function DriveSection() {
                   Resume
                 </button>
                 <ConfirmButton
+                  key="reset"
                   label="Reset"
                   confirmLabel="Tap again to reset"
                   ariaLabel="Reset the Drive backup"
