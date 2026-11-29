@@ -1130,3 +1130,62 @@ a.barcode-digits {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Drive backup */
+
+.drive-setup {
+  display: flex;
+  flex-direction: column;
+}
+
+.drive-new {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.drive-file {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.drive-files {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  /* Many files scroll within the popup, which stays on the screen. */
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.button.drive-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  padding: 8px 16px;
+  text-align: left;
+}
+
+/* The shell's line while a backup waits for a tap: under the header, on every screen. */
+.drive-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  font-size: 0.875rem;
+}
+
+.drive-banner .button.link {
+  align-self: auto;
+  min-height: var(--tap);
+  font-weight: 600;
+}

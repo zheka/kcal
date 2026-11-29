@@ -29,7 +29,15 @@ export function ConfirmButton({
       type="button"
       class={`button danger ${armed ? 'armed' : ''} ${cls}`}
       aria-label={armed ? undefined : ariaLabel}
-      onClick={() => (armed ? onConfirm() : setArmed(true))}
+      onClick={() => {
+        // The second tap disarms: the button doesn't stay "Tap again…" after its action.
+        if (armed) {
+          setArmed(false);
+          onConfirm();
+        } else {
+          setArmed(true);
+        }
+      }}
       onBlur={() => setArmed(false)}
     >
       {armed ? confirmLabel : label}
