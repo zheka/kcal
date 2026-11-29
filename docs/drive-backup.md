@@ -33,8 +33,9 @@ Four things decide what Settings shows; each is independent of the others:
   and backs up.
 - **Reset** forgets the setup and the token; the file stays in Drive. To change the file or the
   account: Reset, then Set up.
-- **The line under the header**, on every screen but Settings: while it is stopped for a reason
-  other than the user's Stop, with Resume.
+- **A dot** on the menu button, on Settings in the menu and on the Google Drive heading: while
+  it is stopped for a reason other than the user's Stop, the way to Resume. The buttons' labels
+  add "Drive backup stopped". No line under the header.
 
 ## Set up
 
@@ -100,7 +101,7 @@ it by its id, and shows the new name after the next backup.
   setup, so a tap opens the popup at once).
 - `src/drive/backup.ts`: the setup, what the screens show (`view`), when a backup goes;
   `watchWrites` notes the store's writes.
-- `src/ui/DriveBackup.tsx`: the Settings section, the popup, and the shell's line.
+- `src/ui/DriveBackup.tsx`: the Settings section, the popup, and the dot.
 
 ## To try on the phone
 

@@ -175,25 +175,37 @@ describe('Drive backup: working and stopped', () => {
   });
 });
 
-describe('Drive backup line', () => {
-  it('shows when a change waits for a sign-in; Resume backs it up', async () => {
+describe('Drive backup dot', () => {
+  const menu = () => screen.getByRole('button', { name: /^Menu/ });
+  const dots = () => document.querySelectorAll('.dot').length;
+
+  it('shows on the menu button, Settings and Google Drive when a change waits for a sign-in; Resume clears it', async () => {
     const { api, store } = await start('/', { saved: setup() });
-    expect(screen.queryByRole('status')).toBeNull(); // nothing changed: working
+    expect(dots()).toBe(0); // nothing changed: working
     await write(store);
-    const line = await screen.findByRole('status');
-    expect(line.textContent).toContain('Drive backup stopped: sign in to back up.');
-    fireEvent.click(within(line).getByRole('button', { name: 'Resume' }));
+    await waitFor(() =>
+      expect(menu().getAttribute('aria-label')).toBe('Menu, Drive backup stopped'),
+    );
+    expect(menu().querySelector('.dot')).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull(); // no line under the header
+    fireEvent.click(menu());
+    await screen.findByRole('button', { name: 'Settings, Drive backup stopped' });
+    fireEvent.click(screen.getByRole('button', { name: 'Settings, Drive backup stopped' }));
+    const heading = await screen.findByRole('heading', { name: 'Google Drive' });
+    expect(heading.querySelector('.dot')).toBeTruthy();
+    click('Resume');
     await waitFor(() => expect(api.update).toHaveBeenCalledOnce());
-    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    await waitFor(() => expect(dots()).toBe(0));
   });
 
   it('does not show when the user stopped it', async () => {
     await start('/', { saved: setup({ on: false, changed_since_last_backup: true }) });
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(menu().getAttribute('aria-label')).toBe('Menu');
+    expect(dots()).toBe(0);
   });
 
-  it('says why kcal stopped it', async () => {
+  it('shows when kcal stopped it', async () => {
     await start('/', { saved: setup({ on: false, stopped_because: 'gone' }) });
-    expect(screen.getByRole('status').textContent).toContain('the file is gone from Drive');
+    expect(menu().getAttribute('aria-label')).toBe('Menu, Drive backup stopped');
   });
 });

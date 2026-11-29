@@ -1,8 +1,10 @@
 import { checkForUpdate, installUpdate, updateState, type UpdateState } from '../pwa';
+import { DRIVE_DOT_LABEL, DriveDot, useDriveNeedsResume } from './DriveBackup';
 import { navigate, paths } from './router';
 
 /** Where to go (Library, Goals, Settings), and last the app's version, which also updates it. */
 export function MenuScreen() {
+  const needsResume = useDriveNeedsResume();
   return (
     <div class="menu">
       <button type="button" class="menu-item" onClick={() => navigate(paths.library())}>
@@ -11,8 +13,14 @@ export function MenuScreen() {
       <button type="button" class="menu-item" onClick={() => navigate(paths.goals())}>
         Goals
       </button>
-      <button type="button" class="menu-item" onClick={() => navigate(paths.settings())}>
+      <button
+        type="button"
+        class="menu-item"
+        aria-label={needsResume ? `Settings, ${DRIVE_DOT_LABEL}` : undefined}
+        onClick={() => navigate(paths.settings())}
+      >
         Settings
+        {needsResume && <DriveDot />}
       </button>
       <AppVersion />
     </div>

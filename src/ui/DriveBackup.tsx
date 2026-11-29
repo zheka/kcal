@@ -91,7 +91,10 @@ export function DriveSection() {
 
   return (
     <section class="section drive-section">
-      <h2 class="label">Google Drive</h2>
+      <h2 class="label">
+        Google Drive
+        {view.kind === 'stopped' && view.why !== 'you' && <DriveDot />}
+      </h2>
       {view.kind === 'not-set' ? (
         <>
           <p class="hint">
@@ -264,25 +267,19 @@ function ChooseFile(props: {
 }
 
 /**
- * The shell's line while kcal stopped the backup for a reason (not the user's Stop), with
- * Resume; on every screen but Settings, which says it in its own section.
+ * Whether the backup is set up and kcal stopped it for a reason (not the user's Stop): it waits
+ * for Resume in Settings. A dot shows it on the way there: the menu button, Settings, Google Drive.
  */
-export function DriveBanner(props: { onSettings: boolean }) {
+export function useDriveNeedsResume(): boolean {
   const drive = useContext(DriveContext);
-  if (!drive || props.onSettings) return null;
-  const view = drive.view.value;
-  if (view.kind !== 'stopped' || view.why === 'you') return null;
-  const message = drive.message.value;
-  return (
-    <div class="drive-banner" role="status">
-      <span>
-        {message
-          ? `Drive backup: ${message}`
-          : `Drive backup stopped: ${stoppedReason(view.why, view.setup)}.`}
-      </span>
-      <button type="button" class="button link" onClick={() => void drive.resume()}>
-        Resume
-      </button>
-    </div>
-  );
+  const view = drive?.view.value;
+  return view?.kind === 'stopped' && view.why !== 'you';
 }
+
+/** The dot of a backup that waits for Resume; its button's label says it in words. */
+export function DriveDot() {
+  return <span class="dot" aria-hidden="true" />;
+}
+
+/** What a button's label adds when the dot shows. */
+export const DRIVE_DOT_LABEL = 'Drive backup stopped';

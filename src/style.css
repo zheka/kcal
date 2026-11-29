@@ -130,6 +130,7 @@ p {
 }
 
 .icon-button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1171,21 +1172,21 @@ a.barcode-digits {
   text-align: left;
 }
 
-/* The shell's line while a backup waits for a tap: under the header, on every screen. */
-.drive-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-  padding: 4px 4px 4px 12px;
-  border-radius: var(--radius);
-  background: var(--accent-soft);
-  font-size: 0.875rem;
+/* A backup that waits for Resume: a dot on the menu button, on Settings and on Google Drive. */
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: 8px;
+  border-radius: 50%;
+  background: var(--warn);
+  vertical-align: middle;
 }
 
-.drive-banner .button.link {
-  align-self: auto;
-  min-height: var(--tap);
-  font-weight: 600;
+.icon-button .dot {
+  position: absolute;
+  top: 10px;
+  right: 8px;
+  margin: 0;
 }

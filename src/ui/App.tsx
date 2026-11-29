@@ -1,6 +1,6 @@
 import type { JSX } from 'preact';
 import { dropDraft } from './drafts';
-import { DriveBanner } from './DriveBackup';
+import { DRIVE_DOT_LABEL, DriveDot, useDriveNeedsResume } from './DriveBackup';
 import { DayNav, DayScreen } from './DayScreen';
 import { FoodScreen } from './FoodForm';
 import { GoalsScreen } from './GoalsScreen';
@@ -64,6 +64,7 @@ function viewOf(screen: Screen, path: string): View {
 /** The shell: the screen of the route, or the full screen of a failure for the app. */
 export function App() {
   const store = useStore();
+  const needsResume = useDriveNeedsResume();
   const failure = fatal.value;
   if (failure) return <ProblemScreen failure={failure} store={store} />;
 
@@ -77,10 +78,11 @@ export function App() {
           <button
             type="button"
             class="icon-button push-right"
-            aria-label="Menu"
+            aria-label={needsResume ? `Menu, ${DRIVE_DOT_LABEL}` : 'Menu'}
             onClick={() => navigate(paths.menu())}
           >
             <MenuIcon />
+            {needsResume && <DriveDot />}
           </button>
         ) : (
           <button
@@ -97,7 +99,6 @@ export function App() {
           </button>
         )}
       </header>
-      <DriveBanner onSettings={screen.kind === 'settings'} />
       {/* A new route is a new screen: forms start from their own state. */}
       <main key={path}>{body}</main>
     </div>

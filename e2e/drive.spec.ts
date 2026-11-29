@@ -123,19 +123,25 @@ test.describe('Drive backup', () => {
     await shot(page, 'drive-stopped');
   });
 
-  test('the day shows a line when kcal stopped the backup; Resume backs it up', async ({
+  test('a dot on the menu button and Settings when kcal stopped the backup; Resume clears it', async ({
     seeded: page,
   }) => {
     const uploads = await fakeGoogle(page);
     await page.goto('#/');
     await seedSetup(page, { ...SETUP, changed_since_last_backup: true });
     await page.reload();
-    const line = page.getByRole('status');
-    await expect(line).toContainText('sign in to back up');
-    await expectTappable(page, ['Resume']);
-    await shot(page, 'drive-line');
-    await line.getByRole('button', { name: 'Resume' }).click();
+    const menu = page.getByRole('button', { name: 'Menu, Drive backup stopped' });
+    await expect(menu).toBeVisible();
+    await expect(page.getByRole('status')).toHaveCount(0);
+    await shot(page, 'drive-dot-day');
+    await menu.click();
+    const settings = page.getByRole('button', { name: 'Settings, Drive backup stopped' });
+    await shot(page, 'drive-dot-menu');
+    await settings.click();
+    await expect(page.getByRole('heading', { name: 'Google Drive' }).locator('.dot')).toBeVisible();
+    await shot(page, 'drive-dot-settings');
+    await page.getByRole('button', { name: 'Resume' }).click();
     await expect.poll(() => uploads.length).toBe(1);
-    await expect(line).toBeHidden();
+    await expect(page.locator('.dot')).toHaveCount(0);
   });
 });
