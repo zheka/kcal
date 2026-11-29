@@ -18,10 +18,22 @@ test('the app’s service worker leaves navigations to /kcal/lab/ to the network
   const route = /\{denylist:\[\/(.+?)\/\]\}/.exec(sw);
   expect(route, 'no navigation route with a denylist in sw.js').not.toBeNull();
   const denied = new RegExp(route![1]!);
-  for (const path of ['/kcal/lab/', '/kcal/lab/index.html', '/kcal/lab/?x=1']) {
+  for (const path of [
+    '/kcal/lab/',
+    '/kcal/lab/index.html',
+    '/kcal/lab/?x=1',
+    '/kcal/lab',
+    '/kcal/lab?x=1',
+  ]) {
     expect(denied.test(path), path).toBe(true);
   }
-  for (const path of ['/kcal/', '/kcal/index.html', '/kcal/labrador/', '/kcal/x/lab/']) {
+  for (const path of [
+    '/kcal/',
+    '/kcal/index.html',
+    '/kcal/labrador/',
+    '/kcal/labrador',
+    '/kcal/x/lab/',
+  ]) {
     expect(denied.test(path), path).toBe(false);
   }
 });

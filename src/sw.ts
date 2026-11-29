@@ -19,9 +19,12 @@ precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
 
 // Every navigation in the app gets index.html (routes are in the hash). The lab (/kcal/lab/,
-// built on its own) isn't part of the app: it loads from the network.
+// built on its own) isn't part of the app: it loads from the network, also typed without the
+// slash (/kcal/lab), which GitHub Pages then redirects to /kcal/lab/.
 registerRoute(
-  new NavigationRoute(createHandlerBoundToURL('index.html'), { denylist: [/^\/kcal\/lab\//] }),
+  new NavigationRoute(createHandlerBoundToURL('index.html'), {
+    denylist: [/^\/kcal\/lab(?:[/?]|$)/],
+  }),
 );
 
 // The menu's "install the update now" (pwa.ts, workbox-window's messageSkipWaiting).

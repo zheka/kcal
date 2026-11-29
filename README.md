@@ -146,9 +146,9 @@ settings, Download and Clear. To run another one, point `lab/index.html` at its 
 
 - **Its own build** (`vite.lab.config.ts`, after the app's), so nothing of the lab reaches the
   app's bundle or its service worker. The app's service worker leaves `/kcal/lab/` to the
-  network (`navigateFallbackDenylist`). The lab has no service worker: it needs a connection.
-  A phone with an older app version shows the app at `/kcal/lab/` until the app has updated
-  (open it, close it fully, open it again).
+  network, also typed as `/kcal/lab` (the navigation route's denylist in `src/sw.ts`). The lab
+  has no service worker: it needs a connection. A phone with an older app version shows the
+  app there until the app has updated (open it, close it fully, open it again).
 - **Read-only access to the app's data.** ESLint keeps them apart: the app never imports the
   lab, and the lab never imports the app's state or the functions that write its data.
 - **Not linked from the app** and not indexed (`noindex`): it's opened by its address.
