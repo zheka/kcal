@@ -317,14 +317,22 @@ def process_food(record: Any, index: int) -> dict[str, Any]:
         return {"errors": errors, "warnings": warnings, "notes": notes}
 
     from_macros: float | None = None
-    if protein is not None and fat is not None and carbs is not None:
+    if any(x is not None for x in (protein, fat, carbs, fiber, alcohol)):
         from_macros = (
-            4.0 * protein
-            + 4.0 * carbs
-            + 9.0 * fat
+            4.0 * (protein or 0.0)
+            + 4.0 * (carbs or 0.0)
+            + 9.0 * (fat or 0.0)
             + 2.0 * (fiber or 0.0)
             + 7.0 * (alcohol or 0.0)
         )
+
+    missing_macros = [
+        name
+        for name, val in (("protein_g", protein), ("fat_g", fat), ("carbs", carbs))
+        if val is None
+    ]
+    if missing_macros:
+        warnings.append(f"{prefix}: missing {', '.join(missing_macros)}; counted as 0")
 
     kcal: float | None = None
     if "calories_kcal" in vals:
@@ -335,10 +343,7 @@ def process_food(record: Any, index: int) -> dict[str, Any]:
         kcal = from_macros
 
     if kcal is None:
-        if alcohol is not None and (protein is None or fat is None or carbs is None):
-            errors.append(f"{prefix}: missing protein_g, fat_g or carbs_g to compute kcal (use 0 if none)")
-        else:
-            errors.append(f"{prefix}: no kcal, given or computed from macros")
+        errors.append(f"{prefix}: no kcal, given or computed from macros")
         return {"errors": errors, "warnings": warnings, "notes": notes}
 
     water: float | None = None
