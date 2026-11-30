@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bread, egg, ing, meal, prefs, water } from '../core/testData';
 import { totalsOf } from '../core/nutrition';
 import type { Snapshot } from '../core/types';
-import { mealSummary } from './DayScreen';
+import { mealSummary } from './MealValues';
 import { clearDrafts, loadDraft } from './drafts';
 import { today } from './router';
 import { startApp } from './testApp';

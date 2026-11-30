@@ -355,10 +355,6 @@ select.input.base {
   grid-template-columns: auto 1fr auto 6em auto auto;
 }
 
-.unit-fields.new {
-  grid-template-columns: auto 1fr auto 6em auto;
-}
-
 /* (deleted) jar · 400 g */
 .unit-deleted {
   color: var(--muted);
@@ -367,15 +363,6 @@ select.input.base {
 
 .unit-one {
   color: var(--muted);
-}
-
-.new-unit {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border-radius: var(--radius);
-  background: var(--surface);
 }
 
 /* Ingredients */
@@ -406,10 +393,21 @@ select.input.base {
   min-width: 40px;
 }
 
-.ingredient-text {
+/* The food's name, framed as the amount and unit are: tapping opens the food. */
+.ingredient-food {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .ingredient-name {
@@ -419,46 +417,17 @@ select.input.base {
   white-space: nowrap;
 }
 
-.new-unit-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  /* The × sits in the panel's corner, without making the header taller. */
-  margin: -12px -12px -8px 0;
+/* A food that the meal made or changed, saved with it: "new · 45 kcal". */
+.food-status {
+  font-style: italic;
 }
 
-.ingredient-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-/* A food that the meal made, saved with it: tapping opens it. */
-.new-badge {
-  position: relative;
-  flex: none;
-  padding: 1px 8px;
-  border: 1px solid var(--accent);
-  border-radius: 999px;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-/* A 48 px tap target around the small badge. */
-.new-badge::after {
-  position: absolute;
-  inset: -12px -4px;
-  content: '';
-}
-
-.ingredient-kcal {
+/* The food's values, as in a meal row: each in its bar's colour. */
+.ingredient-values {
+  margin: 0;
   color: var(--muted);
   font-size: 0.8125rem;
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .ingredient-main .input {
@@ -909,19 +878,12 @@ select.input.base {
 }
 
 .bar-goal-text {
+  /* One line in every column, empty without a goal: the + numbers below stay in one row. */
+  min-height: 1lh;
   color: var(--muted);
   font-size: 0.75rem;
   text-align: center;
-}
-
-.chart-line {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 12px;
-  color: var(--muted);
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* Meal composer: the chart stays in view while ingredients scroll */
@@ -936,12 +898,6 @@ select.input.base {
   padding: 8px 0;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
-}
-
-.meal-summary {
-  text-align: center;
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Quick buttons: round, stacked in the bottom-right corner (Android's floating buttons) */

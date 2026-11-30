@@ -123,7 +123,7 @@ test.describe('meal composer', () => {
     await expect(chips).not.toHaveClass(/fade-/);
   });
 
-  test('marks a food made for the meal as new, saved with it', async ({ seeded: page }) => {
+  test('marks foods made and changed for the meal, saved with it', async ({ seeded: page }) => {
     await page.goto('#/new-meal');
     await page.getByLabel('Find food').fill('Pumpkin soup at the café');
     await page.getByRole('button', { name: '＋ create “Pumpkin soup at the café”' }).click();
@@ -132,16 +132,19 @@ test.describe('meal composer', () => {
     await expect(page.getByRole('heading', { name: 'New meal' })).toBeVisible();
     await page.getByLabel('Find food').fill('egg');
     await page.getByLabel('Foods').getByText('egg', { exact: true }).click();
-    await page.getByLabel('Unit of egg').selectOption('__new__');
-    await page.getByLabel('New unit name').fill('large egg');
-    await page.getByLabel('New unit size').fill('70');
-    await page.getByRole('button', { name: 'Add unit' }).click();
+    await page.getByRole('button', { name: 'Edit food egg' }).click();
+    await page.getByRole('button', { name: '＋ Add unit' }).click();
+    await page.getByLabel('Unit name').last().fill('large egg');
+    await page.getByLabel('Size of 1 large egg').fill('70');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByRole('heading', { name: 'New meal' })).toBeVisible();
+    await page.getByLabel('Unit of egg').selectOption({ label: 'large egg' });
 
     await expectNoHorizontalScroll(page);
-    const badge = page.getByRole('button', { name: 'Edit new food Pumpkin soup at the café' });
-    await expectOnScreen(badge);
-    await expect(page.getByLabel('Unit of egg')).toContainText('large egg (new)');
-    const save = page.getByRole('button', { name: 'Save + 1 new food, 1 new unit' });
+    await expectOnScreen(page.getByRole('button', { name: 'Edit food Pumpkin soup at the café' }));
+    await expectOnScreen(page.getByText('new ·'));
+    await expectOnScreen(page.getByText('changed ·'));
+    const save = page.getByRole('button', { name: 'Save (+2)' });
     await expectOnScreen(save);
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     await save.click();

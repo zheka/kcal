@@ -66,11 +66,9 @@ The data model is in [storage.md](storage.md#the-data). The sections below still
 - _(proposal)_ A soft warning when kcal and `4·P + 4·C + 9·F` differ by more than ~15%
   (catches typos like 25 for 2.5); it never blocks saving.
 - Amounts are decimals (`0.5 cup`); no fractions.
-- **Units are defined in two places** (agreed): in the product form (a units section:
-  name + g or ml), and **on the fly in the composer**: the unit selector lists `g` and/or `ml`,
-  the food's units and **＋ new unit…**, which asks for a name and its g or ml, saves the unit
-  on the food and selects it. _(proposal: the new-unit form offers names already used on other
-  foods as chips, to keep names consistent.)_
+- **Units are defined in the food form** (a units section: name + g or ml), also when it is
+  opened from the composer (0.3: tapping a food's name; the composer's own **＋ new unit…** is
+  gone, [ui-0.3.md](ui-0.3.md)).
 - Grams are measured with a kitchen scale, so `g` is the everyday unit; other units are a
   convenience for things not worth weighing (an egg, a slice, my mug).
 
@@ -249,17 +247,15 @@ Where the planning happens.
   or total among protein, fat and carbs; kcal has its own scale, set apart by a thin divider.
   Going over a goal: the bar passes its goal line, and the numbers turn red.
 - A nutrient **without a goal** has a bar too, with a dashed outline and no goal line
-  (`46`, `g · no goal`). Under the bars, the macro split (`P 30% · F 30% · C 40% of energy`,
-  from 4/9/4 kcal per gram).
-- The chart stays at the top of the composer while the ingredients scroll, with a line of
-  the meal's own totals (`This meal: 690 kcal · 48 g protein · …`).
+  (`46`; 0.3: no "no goal" text). No macro split under the bars (removed in 0.3: noise).
+- The chart stays at the top of the composer while the ingredients scroll; its bright part and
+  `+` numbers are the meal's own totals (0.3: no separate "This meal" line).
 - **Save** logs the meal; **×** closes the composer and discards it.
 - **New foods wait for the meal** (agreed). A product created from the composer, or a unit
   added to a food there, is **pending**: it exists only in this meal until the meal is saved,
   and is saved together with it; **×** discards it with the meal, without asking. Rows with a
   pending food show a **new** badge (tapping it opens the food to edit), pending units are
-  marked new in the unit selector ("cup (new)"), and Save says what it saves ("Save + 1 new
-  food, 1 new unit"). The product form opened from a meal says **Done** instead of Save; a
+  marked new in the unit selector ("cup (new)"), and Save says what it saves ("Save + 1 new food, 1 new unit"; 0.3: "Save (+2)"). The product form opened from a meal says **Done** instead of Save; a
   scanned barcode that is already in the library offers **Add it** (to the meal) instead of
   Open it. The recipe form works the same way.
 - **Eat again** (agreed): open any past meal and press **Eat again**; the composer opens with a

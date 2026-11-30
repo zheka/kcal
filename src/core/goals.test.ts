@@ -19,12 +19,11 @@ describe('goals', () => {
     expect(hasGoals({ at_least: {}, at_most: {} })).toBe(false);
   });
 
-  it('show their numbers in the label, kcal without a unit', () => {
-    expect(goalLabel(goals, 'protein_g')).toBe('≥ 120 g');
+  it('show their numbers in the label, without units', () => {
+    expect(goalLabel(goals, 'protein_g')).toBe('≥ 120');
     expect(goalLabel(goals, 'kcal')).toBe('≤ 2000');
-    expect(goalLabel(goals, 'water_ml')).toBe('1500–2500 ml');
-    expect(goalLabel(goals, 'fat_g')).toBe('no goal');
-    // 0 is a goal too
-    expect(goalLabel({ at_least: {}, at_most: { fat_g: 0 } }, 'fat_g')).toBe('≤ 0 g');
+    expect(goalLabel(goals, 'water_ml')).toBe('1500–2500');
+    expect(goalLabel(goals, 'fat_g')).toBe('');
+    expect(goalLabel({ at_least: {}, at_most: { fat_g: 0 } }, 'fat_g')).toBe('≤ 0');
   });
 });

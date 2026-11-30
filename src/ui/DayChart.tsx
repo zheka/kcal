@@ -1,7 +1,6 @@
 import { NUTRIENT_LABEL, NUTRIENT_UNIT, NUTRIENTS, type Nutrient } from '../config';
-import { formatNumber, formatNutrientValue } from '../core/format';
+import { formatNutrientValue } from '../core/format';
 import { goalLabel, goalOf } from '../core/goals';
-import { macroSplit } from '../core/meals';
 import { addTotals, type Totals } from '../core/nutrition';
 import type { Goals } from '../core/types';
 
@@ -17,11 +16,11 @@ interface Props {
  * The day, one bar per nutrient, filled from the bottom with what was taken (faded), then the
  * meal being composed (bright); a line at the minimum and one at the maximum, if given
  * (docs/ui-0.3.md, Goals in the chart). Bars of the same unit share one scale, so equal
- * amounts are equally high: 10 g of protein and 10 g of fat; fiber and salt have scales of their own. The macro split is listed below.
+ * amounts are equally high: 10 g of protein and 10 g of fat; fiber and salt
+ * have scales of their own.
  */
 export function DayChart({ goals, taken, meal }: Props) {
   const total = meal ? addTotals(taken, meal) : taken;
-  const split = macroSplit(total);
   const scales = chartScales(goals, total);
 
   return (
@@ -41,12 +40,6 @@ export function DayChart({ goals, taken, meal }: Props) {
           />
         ))}
       </div>
-      {split && (
-        <p class="chart-line">
-          P {formatNumber(split.protein, 0)}% · F {formatNumber(split.fat, 0)}% · C{' '}
-          {formatNumber(split.carbs, 0)}% of energy
-        </p>
-      )}
     </section>
   );
 }
@@ -63,21 +56,31 @@ export function scaleOf(n: Nutrient): string {
 }
 
 /**
- * The least full height of a scale: fiber's bar shows 60 g and salt's 20 g until a goal or the
- * day goes higher, so a usual day fills part of the bar, not all.
+ * The least full height of each nutrient's bar, without a goal: a usual day fills part of it.
  */
-const LEAST_SCALE: Readonly<Record<string, number>> = { fiber: 60, salt: 20 };
+const LEAST_HEIGHT: Readonly<Record<Nutrient, number>> = {
+  kcal: 2000,
+  protein_g: 100,
+  fat_g: 100,
+  carbs_g: 100,
+  fiber_g: 50,
+  salt_g: 20,
+  water_ml: 2000,
+};
+
+/** Room above the largest goal, so its line stands clear of the bar's top. */
+const GOAL_ROOM = 1.15;
 
 /**
- * The full height of the bars of each scale: the largest goal or total among its nutrients, at
- * least its least height.
+ * The full height of the bars of each scale: the largest, among its nutrients, of the day's
+ * total, the largest goal × 1.15 and the least height. A day above it grows the bar to fit.
  */
 export function chartScales(goals: Goals, total: Totals): Map<string, number> {
-  const scales = new Map<string, number>(Object.entries(LEAST_SCALE));
+  const scales = new Map<string, number>();
   for (const n of NUTRIENTS) {
     const scale = scaleOf(n);
     const { min, max } = goalOf(goals, n);
-    const highest = Math.max(min ?? 0, max ?? 0, total[n]);
+    const highest = Math.max(total[n], GOAL_ROOM * Math.max(min ?? 0, max ?? 0), LEAST_HEIGHT[n]);
     scales.set(scale, Math.max(scales.get(scale) ?? 0, highest));
   }
   return scales;
@@ -108,8 +111,8 @@ function Bar({
   const goal = goalLabel(goals, nutrient);
   const label =
     `${NUTRIENT_LABEL[nutrient]}: ${value(taken)}${unit} taken` +
-    (meal === undefined ? '' : `, ${value(mealValue)}${unit} this meal`) +
-    (lines.length === 0 ? ', no goal' : `, goal ${goal}`);
+    (goal ? `, goal ${goal}${unit}` : ', no goal') +
+    (meal === undefined ? '' : `, ${value(mealValue)}${unit} this meal`);
   const classes = [
     'bar-column',
     `nutrient-${nutrient}`,
@@ -130,8 +133,9 @@ function Bar({
       <span class={['bar-numbers', takenState(taken, nutrient, min, max)].join(' ')}>
         {value(taken)}
       </span>
-      {meal !== undefined && <span class="bar-meal-value">+ {value(mealValue)}</span>}
+      {/* Read top to bottom: taken, of the goal, and what this meal adds; one line each. */}
       <span class="bar-goal-text">{goal}</span>
+      {meal !== undefined && <span class="bar-meal-value">+ {value(mealValue)}</span>}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import type { Meal, Snapshot } from '../core/types';
 import { lookUpBarcode, type LookupResult } from '../data/openFoodFacts';
 import type { Store } from '../data/store';
 import { clearDrafts } from './drafts';
-import { route, today } from './router';
+import { navigate, paths, route, today } from './router';
 import { startApp, storedData } from './testApp';
 
 // The camera and Open Food Facts are replaced: scanning "reads" `code` at once.
@@ -105,9 +105,11 @@ describe('a new meal', () => {
     expect((screen.getByLabelText('Unit of egg') as HTMLSelectElement).value).toBe('u:egg:L');
     // the breakfast (246.6 kcal) taken, 2 eggs (171.6 kcal) this meal
     expect(screen.getByRole('img', { name: /^kcal/ }).getAttribute('aria-label')).toBe(
-      'kcal: 247 taken, 172 this meal, goal ≤ 2000',
+      'kcal: 247 taken, goal ≤ 2000, 172 this meal',
     );
-    expect(screen.getByText(/^This meal: 172 kcal/)).toBeTruthy();
+    expect(screen.queryByText(/^This meal/)).toBeNull();
+    // the food's line: the goal nutrients, as a meal row shows them (only kcal has a goal)
+    expect(document.querySelector('.ingredient-values')!.textContent).toBe('172 kcal');
   });
 
   it('does not save without food, or with a bad amount', async () => {
@@ -144,7 +146,7 @@ describe('a stored meal', () => {
     await compose('/meal/m%3Aold');
     await waitFor(() =>
       expect(screen.getByRole('img', { name: /^kcal/ }).getAttribute('aria-label')).toBe(
-        'kcal: 0 taken, 125 this meal, goal ≤ 2000',
+        'kcal: 0 taken, goal ≤ 2000, 125 this meal',
       ),
     );
   });
@@ -214,8 +216,9 @@ describe('foods made for the meal', () => {
     expect(input('Amount of pumpkin soup').value).toBe('100');
     expect((await storedData(store)).foods).toHaveLength(3);
 
-    // the badge opens it again; Done keeps one row
-    click('Edit new food pumpkin soup');
+    // its name opens it again; Done keeps one row
+    expect(screen.getByText('new ·')).toBeTruthy();
+    click('Edit food pumpkin soup');
     await at_('/new-food');
     await screen.findByLabelText('Name');
     expect(input('kcal').value).toBe('45');
@@ -224,7 +227,7 @@ describe('foods made for the meal', () => {
     await screen.findByLabelText('Amount of pumpkin soup at the café');
     expect(screen.getAllByLabelText(/^Amount of/)).toHaveLength(1);
 
-    click('Save + 1 new food');
+    click('Save (+1)');
     await at_('/');
     const after = await storedData(store);
     const soup = after.foods.find((f) => f.name === 'pumpkin soup at the café')!;
@@ -249,19 +252,29 @@ describe('foods made for the meal', () => {
     await at_('/');
     expect((await storedData(store)).foods).toHaveLength(3);
   });
+});
 
-  it('a unit added in a row is marked new and saved with the meal', async () => {
+describe('stored foods edited from the meal', () => {
+  it('a unit added in the food form is saved with the meal; the form has no Delete', async () => {
     const store = await compose('/new-meal');
     fireEvent.click(within(screen.getByLabelText('Foods')).getByText('egg'));
-    fireEvent.change(screen.getByLabelText('Unit of egg'), { target: { value: '__new__' } });
-    type('New unit name', 'cup');
-    click('Add unit');
-    expect(screen.getByText('Add the size in g: more than 0')).toBeTruthy();
-    type('New unit size', '250');
-    click('Add unit');
-    expect(screen.getByRole('option', { name: 'cup (new)' })).toBeTruthy();
-    expect(input('Amount of egg').value).toBe('1');
-    click('Save + 1 new unit');
+    click('Edit food egg');
+    await at_(paths.food(egg.id));
+    await screen.findByLabelText('Name');
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    click('＋ Add unit');
+    fireEvent.input(screen.getAllByLabelText('Unit name').at(-1)!, { target: { value: 'cup' } });
+    type('Size of 1 cup', '250');
+    click('Done');
+    await at_('/new-meal');
+    await screen.findByLabelText('Amount of egg');
+    expect(screen.getByText('changed ·')).toBeTruthy();
+    const cup = screen.getByRole('option', { name: 'cup' }) as HTMLOptionElement;
+    fireEvent.change(screen.getByLabelText('Unit of egg'), { target: { value: cup.value } });
+    type('Amount of egg', '1');
+    expect((await storedData(store)).foods.find((f) => f.id === egg.id)).toEqual(egg);
+
+    click('Save (+1)');
     await at_('/');
     const after = await storedData(store);
     const units = after.foods.find((f) => f.id === egg.id)!.units;
@@ -269,33 +282,44 @@ describe('foods made for the meal', () => {
       ['L', 60],
       ['cup', 250],
     ]);
-    expect(newMeal(after.meals, [breakfast, old]).ingredients[0]).toEqual({
-      food_id: egg.id,
-      unit_id: units[1]!.id,
-      amount: 1,
-    });
+    expect(newMeal(after.meals, [breakfast, old]).ingredients).toEqual([
+      { food_id: egg.id, unit_id: cup.value, amount: 1 },
+    ]);
   });
 
-  it('a unit name that the food has is a warning: the second tap adds it', async () => {
+  it('opens again as the meal has it; edited back to as stored, it is not changed', async () => {
     await compose('/new-meal');
     fireEvent.click(within(screen.getByLabelText('Foods')).getByText('egg'));
-    fireEvent.change(screen.getByLabelText('Unit of egg'), { target: { value: '__new__' } });
-    type('New unit name', 'l');
-    type('New unit size', '70');
-    click('Add unit');
-    expect(screen.getByText('Another unit has this name')).toBeTruthy();
-    click('Add unit');
-    expect(screen.getByRole('option', { name: 'l (new)' })).toBeTruthy();
+    click('Edit food egg');
+    await screen.findByLabelText('Name');
+    type('Name', 'egg, boiled');
+    click('Done');
+    await screen.findByLabelText('Amount of egg, boiled');
+    expect(screen.getByRole('button', { name: 'Save (+1)' })).toBeTruthy();
+
+    click('Edit food egg, boiled');
+    await screen.findByLabelText('Name');
+    expect(input('Name').value).toBe('egg, boiled');
+    type('Name', 'egg');
+    click('Done');
+    await screen.findByLabelText('Amount of egg');
+    expect(screen.queryByText('changed ·')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
   });
 
-  it('a unit called g or ml is a warning too', async () => {
+  it('left without Done, the food opens from the library as stored, with Save', async () => {
     await compose('/new-meal');
     fireEvent.click(within(screen.getByLabelText('Foods')).getByText('egg'));
-    fireEvent.change(screen.getByLabelText('Unit of egg'), { target: { value: '__new__' } });
-    type('New unit name', 'ML');
-    type('New unit size', '5');
-    click('Add unit');
-    expect(screen.getByText('g and ml are the base units: use another name')).toBeTruthy();
+    click('Edit food egg');
+    await screen.findByLabelText('Name');
+    type('Name', 'egg, boiled');
+    navigate(paths.library());
+    fireEvent.click(await screen.findByText('egg'));
+    await at_(paths.food(egg.id));
+    await screen.findByLabelText('Name');
+    expect(input('Name').value).toBe('egg');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy();
   });
 });
 
@@ -318,7 +342,7 @@ describe('a scan in the meal', () => {
     await waitFor(() => expect(input('Name').value).toBe('Skyr Natur (Arla)'));
     click('Done');
     await screen.findByLabelText('Amount of Skyr Natur (Arla)');
-    click('Save + 1 new food');
+    click('Save (+1)');
     await at_('/');
     const skyrFood = (await storedData(store)).foods.find((f) => f.barcodes.includes(code))!;
     expect(skyrFood.label.per_100.kcal).toBe(63);

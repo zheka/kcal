@@ -33,23 +33,26 @@ describe('the day chart', () => {
       water_ml: 900,
     });
     const scales = chartScales({ ...goals, at_most: { ...goals.at_most, salt_g: 5 } }, total);
-    // salt (a few g) is not on the scale of the macros: 20 g, unless a goal or the day is higher
+    // the least height: salt 20 g, above its goal × 1.15 and the day; more if the day is
     expect(scales.get('salt')).toBe(20);
     expect(chartScales(goals, totalsOf({ salt_g: 25 })).get('salt')).toBe(25);
-    // fiber: 60 g, unless a goal or the day is higher
-    expect(scales.get('fiber')).toBe(60);
-    expect(chartScales({ ...goals, at_least: { fiber_g: 70 } }, total).get('fiber')).toBe(70);
-    expect(scales.get('kcal')).toBe(2000);
-    // carbs (160 g, no goal) is above the protein goal (120 g)
+    // fiber: 50 g, or its goal × 1.15
+    expect(scales.get('fiber')).toBe(50);
+    expect(chartScales({ ...goals, at_least: { fiber_g: 70 } }, total).get('fiber')).toBeCloseTo(
+      80.5,
+    );
+    // the goal × 1.15 (2300), above the day and the least height
+    expect(scales.get('kcal')).toBeCloseTo(2300);
+    // carbs (160 g, no goal) is above the protein goal × 1.15 (138 g)
     expect(scales.get('g')).toBe(160);
     // the maximum, not the minimum
-    expect(scales.get('ml')).toBe(2000);
+    expect(scales.get('ml')).toBeCloseTo(2300);
   });
 
-  it('draws equal amounts of the same unit equally high', () => {
+  it('draws equal amounts of the same unit equally high; without goals, on the least heights', () => {
     const { container } = render(
       <DayChart
-        goals={goals}
+        goals={none}
         taken={totalsOf({
           carbs_g: 60,
           fat_g: 30,
@@ -63,10 +66,10 @@ describe('the day chart', () => {
     );
     expect(takenHeights(container)).toEqual({
       kcal: '25%',
-      protein_g: '25%',
-      fat_g: '25%',
-      carbs_g: '50%',
-      fiber_g: '25%',
+      protein_g: '30%',
+      fat_g: '30%',
+      carbs_g: '60%',
+      fiber_g: '30%',
       salt_g: '10%',
       water_ml: '25%',
     });
@@ -79,15 +82,9 @@ describe('the day chart', () => {
     expect(column('protein_g').querySelectorAll('.bar-goal')).toHaveLength(1);
     expect(column('fat_g').querySelectorAll('.bar-goal')).toHaveLength(0);
     const labels = [...container.querySelectorAll('.bar-goal-text')].map((e) => e.textContent);
-    expect(labels).toEqual([
-      '≤ 2000',
-      '≥ 120 g',
-      'no goal',
-      'no goal',
-      'no goal',
-      'no goal',
-      '1500–2000 ml',
-    ]);
+    // no text for a nutrient without a goal: its bar has no line
+    // one line per bar, empty without a goal
+    expect(labels).toEqual(['≤ 2000', '≥ 120', '', '', '', '', '1500–2000']);
   });
 
   it('keeps an empty day flat', () => {

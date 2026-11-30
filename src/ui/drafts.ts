@@ -36,8 +36,8 @@ export function startMeal(date: string, ingredients: Ingredient[]): void {
 }
 
 /**
- * How a new food starts (docs/ui-0.3.md, Routes): a scanned barcode to fill it from, or the
- * typed name of a search. The draft of `/new-food` until its form makes its own.
+ * How a food form starts (docs/ui-0.3.md, Routes): a new food from a scanned barcode or the
+ * typed name of a search; a food for a meal. The draft of its path until its form makes its own.
  */
 export interface FoodStart {
   kind: 'food-start';
@@ -48,7 +48,10 @@ export interface FoodStart {
    * that meal's draft instead of saving it.
    */
   meal?: string;
-  /** A new food of that meal, not stored yet, to edit again (its "new" badge). */
+  /**
+   * The food as that meal has it: a new food, not stored yet, to edit again; or a stored food
+   * that the meal changed.
+   */
   food?: Food;
 }
 
@@ -57,6 +60,26 @@ export function startFood(start: Omit<FoodStart, 'kind'>): void {
   const path = paths.newFood();
   keepDraft(path, { kind: 'food-start', ...start } satisfies FoodStart);
   navigate(path);
+}
+
+/**
+ * Opens a food of a meal, for that meal (`meal`, its path): a new food of its draft as a new
+ * food; a stored one at its own path, as the meal has it (`food`, if changed).
+ */
+export function openFoodForMeal(meal: string, id: string, food: Food | undefined, isNew: boolean) {
+  const path = isNew ? paths.newFood() : paths.food(id);
+  keepDraft(path, { kind: 'food-start', meal, ...(food && { food }) } satisfies FoodStart);
+  navigate(path);
+}
+
+/**
+ * The path of a stored food, for a form that is not for a meal: a draft left there for a meal
+ * (its form closed without Done) is dropped.
+ */
+export function foodPath(id: string): string {
+  const path = paths.food(id);
+  if (loadDraft<{ meal?: string }>(path)?.meal !== undefined) dropDraft(path);
+  return path;
 }
 
 /** Forgets every draft (tests). */

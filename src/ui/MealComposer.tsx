@@ -1,16 +1,13 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { NUTRIENTS } from '../config';
-import { formatNutrient } from '../core/format';
 import {
-  addUnit,
   deleteMeal,
   draftTable,
+  isChangedFood,
   isMealDraft,
   isNewFood,
   mealDraft,
   mergedDraft,
   newMealDraft,
-  newUnits,
   readMeal,
   saveLabel,
   takePicked,
@@ -25,7 +22,7 @@ import type { MealQuery } from '../data/store';
 import { ConfirmButton } from './ConfirmButton';
 import { DayChart } from './DayChart';
 import { dayPath } from './DayScreen';
-import { dropDraft, loadDraft, startFood, type MealStart } from './drafts';
+import { dropDraft, loadDraft, openFoodForMeal, startFood, type MealStart } from './drafts';
 import { useFormDraft } from './formDraft';
 import { IngredientsEditor } from './IngredientsEditor';
 import { ReadFailed } from './ReadFailed';
@@ -162,9 +159,6 @@ function MealComposer({
   const errors = submitted ? check.errors : new Map<string, string>();
   const others = snapshot.meals.filter((m) => m.id !== draft.id);
   const meal = ingredientsTotals(table, check.ingredients);
-  const summary = NUTRIENTS.filter((n) => (n !== 'water_ml' && n !== 'salt_g') || meal[n] > 0)
-    .map((n) => formatNutrient(meal[n], n))
-    .join(' · ');
   const isStored = draft.old !== undefined;
 
   function submit() {
@@ -187,28 +181,27 @@ function MealComposer({
     >
       <div class="composer-chart">
         <DayChart goals={snapshot.goals} taken={dayTotals(table, others, day)} meal={meal} />
-        <p class="meal-summary">This meal: {summary}</p>
       </div>
 
       <section class="section">
         <IngredientsEditor
           foods={table}
+          goals={snapshot.goals}
           meals={snapshot.meals}
           rows={draft.rows}
           onChange={(rows) => setDraft((d) => ({ ...d, rows }))}
           isNew={(id) => isNewFood(draft, id)}
-          newUnits={newUnits(draft)}
+          isChanged={(id) => isChangedFood(draft, id)}
           onCreateFood={(name) => startFood({ name, meal: path })}
           onCreateFromBarcode={(barcode) => startFood({ barcode, meal: path })}
-          onOpenNew={(id) => {
-            const food = draft.foods.find((f) => f.id === id);
-            if (food) startFood({ food, meal: path });
-          }}
-          onAddUnit={(id, unit) => {
-            const food = table.get(id);
-            if (food) setDraft((d) => addUnit(d, food.food, unit));
-          }}
-          newId={() => store.newId()}
+          onOpenFood={(id) =>
+            openFoodForMeal(
+              path,
+              id,
+              draft.foods.find((f) => f.id === id),
+              isNewFood(draft, id),
+            )
+          }
           errors={errors}
         />
         {show('ingredients')}

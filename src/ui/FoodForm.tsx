@@ -18,7 +18,7 @@ import { buildFoodTable, type FoodEntry } from '../core/nutrition';
 import type { Food } from '../core/types';
 import { formName, lookUpBarcode, type LookupResult } from '../data/openFoodFacts';
 import { ConfirmButton } from './ConfirmButton';
-import { dropDraft, keepDraft, loadDraft, type FoodStart } from './drafts';
+import { dropDraft, foodPath, keepDraft, loadDraft, type FoodStart } from './drafts';
 import { useFormDraft } from './formDraft';
 import { CloseIcon } from './icons';
 import { Popup } from './Popup';
@@ -44,14 +44,14 @@ export function FoodScreen({ path, id }: { path: string; id?: string }) {
   if (!snapshot) return null;
   const stored = id === undefined ? undefined : snapshot.foods.find((f) => f.id === id);
   if (id !== undefined && !stored) return <p class="empty">This food does not exist.</p>;
-  // A food for a meal sees the foods as that meal does: with the ones it makes.
-  const meal = id === undefined ? mealOf(loadDraft(path)) : undefined;
+  // A food for a meal sees the foods as that meal does: with the ones it makes or changes.
+  const meal = mealOf(loadDraft(path));
   const mealDraft = meal === undefined ? undefined : loadDraft(meal);
   const foods = isMealDraft(mealDraft) ? draftFoods(snapshot.foods, mealDraft) : snapshot.foods;
   return <FoodForm path={path} stored={stored} foods={foods} meal={meal} />;
 }
 
-/** The meal that a new food is for, from its start or its draft. */
+/** The meal that a food is for, from its start or its draft. */
 function mealOf(kept: unknown): string | undefined {
   return (kept as FoodStart | FoodDraft | undefined)?.meal;
 }
@@ -79,16 +79,17 @@ function FoodForm({
   path: string;
   stored: Food | undefined;
   foods: Food[];
-  /** The path of the meal that this new food is for: Done hands it back. */
+  /** The path of the meal that this food is for: Done hands it back. */
   meal: string | undefined;
 }) {
   const store = useStore();
   const [draft, setDraft] = useFormDraft<FoodDraft>(
     path,
     (kept) => {
-      if (stored) return foodDraft(stored);
       const start = kept as FoodStart | undefined;
       const forMeal = start?.meal !== undefined && { meal: start.meal };
+      // A stored food: as the meal has it, if it changed it.
+      if (stored) return { ...foodDraft(start?.food ?? stored, stored), ...forMeal };
       if (start?.food) {
         // A new food of the meal, edited again: still new.
         const again = foodDraft(start.food);
@@ -133,12 +134,13 @@ function FoodForm({
 
   /**
    * Back to the meal that this food is for, with `food_id` handed to its draft: the food that
-   * this form made (`food`), or a stored one that its scan found. This form goes.
+   * this form made or edited (`food`, with `old`, its stored state), or a stored one that its
+   * scan found. This form goes.
    */
   const backToMeal = useCallback(
-    (meal: string, food_id: string, food?: Food) => {
+    (meal: string, food_id: string, food?: Food, old?: Food) => {
       const kept = loadDraft(meal);
-      if (isMealDraft(kept)) keepDraft(meal, handBack(kept, food_id, food));
+      if (isMealDraft(kept)) keepDraft(meal, handBack(kept, food_id, food, old));
       dropDraft(path);
       goBack(meal);
     },
@@ -150,7 +152,7 @@ function FoodForm({
     (food: FoodEntry) => {
       if (meal !== undefined) return backToMeal(meal, food.id);
       dropDraft(path);
-      replaceRoute(paths.food(food.id));
+      replaceRoute(foodPath(food.id));
     },
     [path, meal, backToMeal],
   );
@@ -217,7 +219,7 @@ function FoodForm({
     const seen = submitted;
     setSubmitted(true);
     if (!check.food || (warnings.size > 0 && !seen)) return;
-    if (meal !== undefined) return backToMeal(meal, check.food.id, check.food);
+    if (meal !== undefined) return backToMeal(meal, check.food.id, check.food, draft.old);
     const next: Food = { ...check.food };
     if (deleted_at === undefined) delete next.deleted_at;
     else next.deleted_at = deleted_at;
@@ -346,7 +348,7 @@ function FoodForm({
         <button type="submit" class="button primary" disabled={busy}>
           {meal === undefined ? 'Save' : 'Done'}
         </button>
-        {isStored && !isDeleted && (
+        {meal === undefined && isStored && !isDeleted && (
           <ConfirmButton
             class="push-right"
             label="Delete"
@@ -354,7 +356,7 @@ function FoodForm({
             onConfirm={() => submit(Date.now())}
           />
         )}
-        {isDeleted && (
+        {meal === undefined && isDeleted && (
           <ConfirmButton
             class="push-right"
             label="Undelete"

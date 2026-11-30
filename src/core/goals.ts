@@ -1,4 +1,4 @@
-import { NUTRIENT_UNIT, NUTRIENTS, type Nutrient } from '../config';
+import { NUTRIENTS, type Nutrient } from '../config';
 import { formatNutrientValue } from './format';
 import type { Goals } from './types';
 
@@ -25,13 +25,15 @@ export function hasGoals(goals: Goals): boolean {
   return goalNutrients(goals).length > 0;
 }
 
-/** A goal for the chart: `≥ 120 g`, `≤ 2000` (kcal without a unit), `150–250 g`, `no goal`. */
+/**
+ * A goal for the chart, numbers only (the bar's label names the nutrient): `≥ 120`, `≤ 2000`,
+ * `150–250`; none: ``.
+ */
 export function goalLabel(goals: Goals, n: Nutrient): string {
   const { min, max } = goalOf(goals, n);
   const value = (v: number) => formatNutrientValue(v, n);
-  const unit = n === 'kcal' ? '' : ` ${NUTRIENT_UNIT[n]}`;
-  if (min !== undefined && max !== undefined) return `${value(min)}–${value(max)}${unit}`;
-  if (min !== undefined) return `≥ ${value(min)}${unit}`;
-  if (max !== undefined) return `≤ ${value(max)}${unit}`;
-  return 'no goal';
+  if (min !== undefined && max !== undefined) return `${value(min)}–${value(max)}`;
+  if (min !== undefined) return `≥ ${value(min)}`;
+  if (max !== undefined) return `≤ ${value(max)}`;
+  return '';
 }
