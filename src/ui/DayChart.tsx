@@ -17,7 +17,7 @@ interface Props {
  * The day, one bar per nutrient, filled from the bottom with what was taken (faded), then the
  * meal being composed (bright); a line at the minimum and one at the maximum, if given
  * (docs/ui-0.3.md, Goals in the chart). Bars of the same unit share one scale, so equal
- * amounts are equally high: 10 g of protein and 10 g of fat; salt has a scale of its own. The macro split is listed below.
+ * amounts are equally high: 10 g of protein and 10 g of fat; fiber and salt have scales of their own. The macro split is listed below.
  */
 export function DayChart({ goals, taken, meal }: Props) {
   const total = meal ? addTotals(taken, meal) : taken;
@@ -52,18 +52,21 @@ export function DayChart({ goals, taken, meal }: Props) {
 }
 
 /**
- * The scale a nutrient's bar shares: its unit's, but salt has its own. A day's salt is a few
- * grams; on the scale of 150 g of protein, its bar would be empty.
+ * The scale a nutrient's bar shares: its unit's, but fiber and salt have their own. A day's
+ * fiber is tens of grams and its salt a few; on the scale of 150 g of protein their bars would
+ * be nearly empty.
  */
 export function scaleOf(n: Nutrient): string {
-  return n === 'salt_g' ? 'salt' : NUTRIENT_UNIT[n];
+  if (n === 'fiber_g') return 'fiber';
+  if (n === 'salt_g') return 'salt';
+  return NUTRIENT_UNIT[n];
 }
 
 /**
- * The least full height of a scale: salt's bar shows 20 g until a goal or the day goes higher,
- * so a usual day's few grams fill part of it, not all.
+ * The least full height of a scale: fiber's bar shows 60 g and salt's 20 g until a goal or the
+ * day goes higher, so a usual day fills part of the bar, not all.
  */
-const LEAST_SCALE: Readonly<Record<string, number>> = { salt: 20 };
+const LEAST_SCALE: Readonly<Record<string, number>> = { fiber: 60, salt: 20 };
 
 /**
  * The full height of the bars of each scale: the largest goal or total among its nutrients, at

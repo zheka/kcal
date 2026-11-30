@@ -23,7 +23,7 @@ const none: Goals = { at_least: {}, at_most: {} };
 afterEach(cleanup);
 
 describe('the day chart', () => {
-  it('shares one scale among nutrients of the same unit; water, kcal and salt have their own', () => {
+  it('shares one scale among nutrients of the same unit; water, kcal, fiber and salt have their own', () => {
     const total = totalsOf({
       carbs_g: 160,
       fat_g: 40,
@@ -36,6 +36,9 @@ describe('the day chart', () => {
     // salt (a few g) is not on the scale of the macros: 20 g, unless a goal or the day is higher
     expect(scales.get('salt')).toBe(20);
     expect(chartScales(goals, totalsOf({ salt_g: 25 })).get('salt')).toBe(25);
+    // fiber: 60 g, unless a goal or the day is higher
+    expect(scales.get('fiber')).toBe(60);
+    expect(chartScales({ ...goals, at_least: { fiber_g: 70 } }, total).get('fiber')).toBe(70);
     expect(scales.get('kcal')).toBe(2000);
     // carbs (160 g, no goal) is above the protein goal (120 g)
     expect(scales.get('g')).toBe(160);
@@ -52,6 +55,7 @@ describe('the day chart', () => {
           fat_g: 30,
           kcal: 500,
           protein_g: 30,
+          fiber_g: 15,
           salt_g: 2,
           water_ml: 500,
         })}
@@ -62,7 +66,7 @@ describe('the day chart', () => {
       protein_g: '25%',
       fat_g: '25%',
       carbs_g: '50%',
-      fiber_g: '0%',
+      fiber_g: '25%',
       salt_g: '10%',
       water_ml: '25%',
     });
