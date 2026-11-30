@@ -108,6 +108,47 @@ food's form): Back from
 the form goes to today. Later a meal share opens `#/new-meal` (today's) the same way; the worker
 never picks the screen.
 
+## Next: a shared meal
+
+Planned (2026-11-30), not built. The skill is
+[gemini/report-food/SKILL.md](../gemini/report-food/SKILL.md); report-food-values stays beside
+it for now.
+
+**One format, and the skill doesn't decide what it is for.** The answer is always
+`{"foods":[…]}`. Each food is the record above, plus `dish_ru` (the dish it belongs to,
+optional) and `total_amount` (how much was eaten, in its `basis_unit`). The skill gives an
+amount when it sees or reads one: a served dish, a whole pack or item, "I ate…" in a text; not
+for a label alone, or a text that only asks to save a food. The bare food record, the old
+skill's answer, is no longer read.
+
+**What was shared decides the screen:**
+
+- **Several foods: a meal.** A new meal (now) opens in the meal editor. Its rows are the foods
+  in their order, each with `total_amount` in the base unit (none: the amount is empty). Each
+  food is New food or My food (a library food the share matches, opened and filled in with the
+  shared values), held in the meal's draft and saved with the meal (Save (+N)), as foods edited
+  from a meal are now. `dish_ru` is read but not stored until dishes exist.
+- **One food: the food form,** as now (new, or a library match), with or without an amount.
+  If you meant it as a meal, **Eat** takes you there (below).
+
+**To try if the routing guesses wrong:** `eaten_amount` instead of `total_amount`, given only
+when the food was eaten or served (a plate, "I ate…", "drank a can of this"), never for a pack
+merely seen; the pack's size goes in `units`. Then one food with an amount opens a meal, one
+without opens the food form, and Eat starts at 1 × the first unit. Decided from experiments.
+
+**Eat in the food form.** A button that opens a new meal (now) with this food as its one row:
+
+- the amount is the shared `total_amount`, else empty for you to type;
+- the food goes as the form has it: unchanged, it is a plain row. As a draft (a new food, or
+  a library food with edits), it moves into the meal's draft as a food the meal makes or
+  changes, shown as "new" or "changed" and saved with the meal, the way the meal editor already
+  holds food edits;
+- the food form is replaced: Back from the meal goes where Back from the form would have gone;
+- it is on every food form, not only a shared one: "eat this" from the library is the same act.
+
+It makes the one-food guess cheap to get wrong: a food form when you meant a meal costs one
+tap, and a meal when you meant a food would cost more (delete the meal, find the food).
+
 ## Later: what was shared decides the form
 
 This section uses the 0.2 names (products, `validate.ts`, the 0.2 forms). Rewrite it when the
