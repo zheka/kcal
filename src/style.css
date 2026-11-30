@@ -878,9 +878,11 @@ select.input.base {
 }
 
 .bar-goal-text {
+  min-height: 1lh;
   color: var(--muted);
   font-size: 0.75rem;
   text-align: center;
+  white-space: nowrap;
 }
 
 /* Meal composer: the chart stays in view while ingredients scroll */

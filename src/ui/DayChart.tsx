@@ -1,6 +1,6 @@
 import { NUTRIENT_LABEL, NUTRIENT_UNIT, NUTRIENTS, type Nutrient } from '../config';
 import { formatNutrientValue } from '../core/format';
-import { goalLabel, goalOf } from '../core/goals';
+import { goalLines, goalOf } from '../core/goals';
 import { addTotals, type Totals } from '../core/nutrition';
 import type { Goals } from '../core/types';
 
@@ -98,11 +98,12 @@ function Bar({
   const pct = (v: number) => (scale > 0 ? `${(100 * v) / scale}%` : '0%');
   const unit = nutrient === 'kcal' ? '' : ` ${NUTRIENT_UNIT[nutrient]}`;
   const value = (v: number) => formatNutrientValue(v, nutrient);
-  const goal = goalLabel(goals, nutrient);
+  const goal = goalLines(goals, nutrient);
+  const bounds = [goal.atLeast, goal.atMost].filter(Boolean).map((b) => `${b}${unit}`);
   const label =
     `${NUTRIENT_LABEL[nutrient]}: ${value(taken)}${unit} taken` +
     (meal === undefined ? '' : `, ${value(mealValue)}${unit} this meal`) +
-    (lines.length === 0 ? ', no goal' : `, goal ${goal}`);
+    (bounds.length === 0 ? ', no goal' : `, goal ${bounds.join(' and ')}`);
   const classes = [
     'bar-column',
     `nutrient-${nutrient}`,
@@ -124,7 +125,9 @@ function Bar({
         {value(taken)}
       </span>
       {meal !== undefined && <span class="bar-meal-value">+ {value(mealValue)}</span>}
-      <span class="bar-goal-text">{goal}</span>
+      {/* Two lines in every column: all maximums on one line, all minimums on the next. */}
+      <span class="bar-goal-text">{goal.atMost}</span>
+      <span class="bar-goal-text">{goal.atLeast}</span>
     </div>
   );
 }

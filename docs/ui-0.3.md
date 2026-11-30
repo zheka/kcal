@@ -106,8 +106,10 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
   repeats. The store takes any string.
 - **Pickers** show the base unit first, then the named units in their order.
 - **Goals in the chart:** a line at the minimum and a line at the maximum, if given. No band,
-  no red, no part that shows what remains. The label shows the numbers: `≥ 120 g`, `≤ 2000`,
-  `150–250 g`, `no goal`.
+  no red, no part that shows what remains. Under each bar, two lines of numbers without units:
+  the maximum (`≤ 2000`) above, the minimum (`≥ 120`) below, each empty if not set; so all
+  maximums are on one line and all minimums on the next. Screen readers hear the units, and
+  "no goal".
 - **Values not given** count as 0 in totals, as in 0.2. No marker.
 - **Fiber** is a nutrient on each screen that shows nutrients.
 - **An ingredient row in the composer:** the food's name in a frame, as the amount and unit

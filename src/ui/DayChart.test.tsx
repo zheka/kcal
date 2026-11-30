@@ -79,14 +79,16 @@ describe('the day chart', () => {
     expect(column('protein_g').querySelectorAll('.bar-goal')).toHaveLength(1);
     expect(column('fat_g').querySelectorAll('.bar-goal')).toHaveLength(0);
     const labels = [...container.querySelectorAll('.bar-goal-text')].map((e) => e.textContent);
+    // no text for a nutrient without a goal: its bar has no line
+    // two lines per bar: the maximum, then the minimum; empty for a bound not set
     expect(labels).toEqual([
-      '≤ 2000',
-      '≥ 120 g',
-      'no goal',
-      'no goal',
-      'no goal',
-      'no goal',
-      '1500–2000 ml',
+      ...['≤ 2000', ''],
+      ...['', '≥ 120'],
+      ...['', ''],
+      ...['', ''],
+      ...['', ''],
+      ...['', ''],
+      ...['≤ 2000', '≥ 1500'],
     ]);
   });
 

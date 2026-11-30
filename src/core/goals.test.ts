@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { goalLabel, goalNutrients, goalOf, hasGoals } from './goals';
+import { goalLines, goalNutrients, goalOf, hasGoals } from './goals';
 import type { Goals } from './types';
 
 const goals: Goals = {
@@ -20,11 +20,10 @@ describe('goals', () => {
   });
 
   it('show their numbers in the label, kcal without a unit', () => {
-    expect(goalLabel(goals, 'protein_g')).toBe('≥ 120 g');
-    expect(goalLabel(goals, 'kcal')).toBe('≤ 2000');
-    expect(goalLabel(goals, 'water_ml')).toBe('1500–2500 ml');
-    expect(goalLabel(goals, 'fat_g')).toBe('no goal');
-    // 0 is a goal too
-    expect(goalLabel({ at_least: {}, at_most: { fat_g: 0 } }, 'fat_g')).toBe('≤ 0 g');
+    expect(goalLines(goals, 'protein_g')).toEqual({ atMost: '', atLeast: '≥ 120' });
+    expect(goalLines(goals, 'kcal')).toEqual({ atMost: '≤ 2000', atLeast: '' });
+    expect(goalLines(goals, 'water_ml')).toEqual({ atMost: '≤ 2500', atLeast: '≥ 1500' });
+    expect(goalLines(goals, 'fat_g')).toEqual({ atMost: '', atLeast: '' });
+    expect(goalLines({ at_least: {}, at_most: { fat_g: 0 } }, 'fat_g').atMost).toBe('≤ 0');
   });
 });
