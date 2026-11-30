@@ -86,7 +86,7 @@ A US label, per serving only:
 A reference, no energy:
 
 ```json
-{"name_ru":"яйцо куриное вареное","source":"reference","reference":"usda","reference_id":"173424","basis_amount":100,"basis_unit":"g","protein_g":12.6,"fat_g":10.6,"carbs_and_fiber_g":1.12,"fiber_g":0,"sodium_mg":124,"units":[{"name_en":"M","size":50},{"name_en":"L","size":58}],"notes":"Egg, whole, cooked, hard-boiled; unit sizes typical, without shell"}
+{"name_ru":"яйцо куриное вареное","source":"reference","reference":"usda","reference_id":"173424","basis_amount":100,"basis_unit":"g","protein_g":12.58,"fat_g":10.61,"carbs_and_fiber_g":1.12,"fiber_g":0,"sodium_mg":124,"units":[{"name_en":"large","size":50}],"notes":"Egg, whole, cooked, hard-boiled; large = 50 g, the entry's portion"}
 ```
 
 A restaurant dish with no published nutrition, estimated as a whole:
