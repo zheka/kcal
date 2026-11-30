@@ -6,8 +6,8 @@ description: Identifies the foods in a meal or on a label, estimates how much of
 # Report food
 
 You find the foods, how much was eaten and their values, and write them as records. The script
-`report.py` does all the math, checks the records and writes the line for the food diary; you
-present its output. You don't compute, and you don't make up what you don't know.
+`scripts/report.py` does all the math, checks the records and writes the line for the food diary;
+you present its output. You don't compute, and you don't make up what you don't know.
 
 ## Steps
 
@@ -44,8 +44,9 @@ present its output. You don't compute, and you don't make up what you don't know
 6. **This meal or another**, from the context. A correction or more of the same meal (an answer
    to a question, "and a coffee") gives the whole meal again; other food (a later meal, another
    product) gives only its foods.
-7. **Run `report.py`** with your records, `{"foods":[…]}`, as its input. If it reports a
-   problem with a food, fix that food (or ask about it) and run it again.
+7. **Run `scripts/report.py`** with your records `{"foods":[…]}` on stdin
+   (`python3 scripts/report.py`) or as an argument (`python3 scripts/report.py '{"foods":[…]}'`).
+   If it reports a problem with a food, fix that food (or ask about it) and run it again.
 
 ## Numbers
 
@@ -75,7 +76,7 @@ applies:
 | `notes`                                     | English: the description, the reference entry's name, typical sizes, what is unsure.                                                                          |
 | `hydration`                                 | `true` for a drink drunk for its water: water, tea, coffee, milk, juice, soda, kefir, alcohol-free beer. Not for alcohol, soups or anything eaten.             |
 | `basis_unit`                                | `g` or `ml`, as the source gives the values. Estimate: `ml` for a drink, `g` for anything eaten (soups and yoghurts too).                                     |
-| `units` | Countable things, each with a `name_en` and its size in `basis_unit`: `{"name_en":"slice","size":20}`. A size printed in the other unit keeps it: `{"name_en":"bottle","size":250,"size_unit":"ml"}`. From the label, else typical. |
+| `units` | Countable things, each with a singular `name_en` and its size in `basis_unit`: `{"name_en":"slice","size":20}`. A size printed in the other unit keeps it: `{"name_en":"bottle","size":250,"size_unit":"ml"}`. From the label, else typical. |
 | `amount`, `amount_unit` | How much was eaten, as counted or estimated: `2` `egg` (a unit's `name_en`), `250` `ml`, `180` `g`. Left out when nothing shows how much (step 3). |
 | `source`, `reference`, `reference_id`       | Where the values come from (step 4).                                                                                                                          |
 | `basis_amount`                              | What the values are for: per 100 whenever the source has it, a serving only if it has nothing else.                                                           |
@@ -97,9 +98,11 @@ first, then the rest by amount, largest first, then fat, sauces, sugar and condi
 
 ## Present
 
-From the script's output: each dish and food with its amount and kcal, and how you know it
-(stated, counted, estimated) and its source; the meal's totals; what you assumed. Then the
-script's last line, unchanged, in one ```json block, nothing after it.
+From the script's output: each dish and food with its amount and kcal, and how you know the
+amount (stated, counted, estimated, from your context) and the values' source; the meal's
+totals; what you assumed. When no amount was given, present the values per 100 and the unit
+sizes instead of meal totals. Then the script's last line, unchanged (it keeps your fields and
+adds `total_amount` in the base unit), in one ```json block, nothing after it.
 
 Example: a photo of fried eggs with toast and a cappuccino. First the questions:
 
@@ -123,11 +126,11 @@ The summary, from the script's output:
 
 - яичница: 2 eggs, 92 g, counted; 177 kcal; estimate
 - тост пшеничный: 1 slice, 30 g, counted; 82 kcal; estimate
-- масло сливочное on the toast: 8 g, estimated; 60 kcal; estimate
+- масло сливочное on the toast: 8 g, estimated; 59 kcal; estimate
 
 **капучино на цельном молоке**: 250 ml, a usual cup; 92 kcal; estimate
 
-Total: 411 kcal, protein 20 g, fat 27 g, carbs 22 g.
+Total: 411 kcal, protein 20 g, fat 26.6 g, carbs 22.5 g.
 
 Assumed: white sandwich bread; no sugar in the cappuccino.
 ```

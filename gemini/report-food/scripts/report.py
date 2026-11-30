@@ -59,11 +59,20 @@ TOTAL_NUTRIENTS = (
 )
 
 
-def round_stored(value: float, decimals: int = STORED_DECIMALS) -> float:
+def round_stored(value: float | Decimal, decimals: int = STORED_DECIMALS) -> float:
     """Round half-up in decimal notation, turning -0 into 0 (matches src/core/decimal.ts)."""
     q = Decimal(10) ** -decimals
-    rounded = float(Decimal(repr(value)).quantize(q, rounding=ROUND_HALF_UP))
+    dec = value if isinstance(value, Decimal) else Decimal(repr(value))
+    rounded = float(dec.quantize(q, rounding=ROUND_HALF_UP))
     return 0.0 if rounded == 0 else rounded
+
+
+def scale_per100(value: float | None, basis: float) -> float | None:
+    """Scale a per-basis value to per 100 in exact Decimal arithmetic, then round."""
+    if value is None:
+        return None
+    scaled = Decimal(repr(value)) * Decimal(100) / Decimal(repr(basis))
+    return round_stored(scaled)
 
 
 def thousandths(value: float) -> int:
@@ -193,11 +202,11 @@ def process_food(record: Any, index: int) -> dict[str, Any]:
     if hydration is not None and not isinstance(hydration, bool):
         errors.append(f"{prefix}: 'hydration' must be a boolean")
 
-    # Units validation & normalization
+    # Units validation
     raw_units = record.get("units")
     unit_sizes: dict[str, float] = {}
     unit_sizes_ci: dict[str, float] = {}
-    out_units: list[dict[str, Any]] = []
+    unit_labels: list[str] = []
     if raw_units is not None:
         if not isinstance(raw_units, list):
             errors.append(f"{prefix}: 'units' must be an array")
@@ -233,10 +242,7 @@ def process_food(record: Any, index: int) -> dict[str, Any]:
                 if u_name:
                     unit_sizes[u_name] = size_in_basis
                     unit_sizes_ci[u_name.lower()] = size_in_basis
-
-                out_u = {k: v for k, v in u.items() if k != "size_unit"}
-                out_u["size"] = clean_num(size_in_basis)
-                out_units.append(out_u)
+                unit_labels.append(f"{u_name or 'piece'} = {fmt_num(size_in_basis, 3)} {size_unit or basis_unit}")
 
     # Amount validation & conversion to basis_unit
     has_amount = "amount" in record and record["amount"] is not None
@@ -352,19 +358,16 @@ def process_food(record: Any, index: int) -> dict[str, Any]:
             errors.append(f"{prefix}: solids ({fmt_num(solids_basis, 2)} g) exceed basis_amount ({basis_amount})")
             return {"errors": errors, "warnings": warnings, "notes": notes}
 
-    scale = 100.0 / float(basis_amount)
-    raw_per100: dict[str, float | None] = {
-        "kcal": kcal * scale,
-        "protein_g": protein * scale if protein is not None else None,
-        "fat_g": fat * scale if fat is not None else None,
-        "carbs_g": carbs * scale if carbs is not None else None,
-        "fiber_g": fiber * scale if fiber is not None else None,
-        "salt_g": salt * scale if salt is not None else None,
-        "alcohol_g": alcohol * scale if alcohol is not None else None,
-        "water_ml": water * scale if water is not None else None,
-    }
+    basis_f = float(basis_amount)
     per100: dict[str, float | None] = {
-        k: (round_stored(v) if v is not None else None) for k, v in raw_per100.items()
+        "kcal": scale_per100(kcal, basis_f),
+        "protein_g": scale_per100(protein, basis_f),
+        "fat_g": scale_per100(fat, basis_f),
+        "carbs_g": scale_per100(carbs, basis_f),
+        "fiber_g": scale_per100(fiber, basis_f),
+        "salt_g": scale_per100(salt, basis_f),
+        "alcohol_g": scale_per100(alcohol, basis_f),
+        "water_ml": scale_per100(water, basis_f),
     }
 
     # Food checks on per 100 (matching src/core/checks.ts & docs/food-data.md)
@@ -374,9 +377,7 @@ def process_food(record: Any, index: int) -> dict[str, Any]:
     if basis_unit == "g" and solids_per100 > 100.0 * (1.0 + TOLERANCE_SHARE):
         errors.append(f"{prefix}: mass per 100 g is {fmt_num(solids_per100, 1)} g (> 110 g)")
 
-    from_macros_per100 = (
-        round_stored(from_macros * scale) if from_macros is not None else None
-    )
+    from_macros_per100 = scale_per100(from_macros, basis_f)
     if from_macros_per100 is not None and not agree(per100["kcal"], from_macros_per100):
         warnings.append(
             f"{prefix}: kcal ({fmt_num(per100['kcal'], 1)}) disagrees with macros ({fmt_num(from_macros_per100, 1)} kcal) per 100 {basis_unit}"
@@ -399,18 +400,16 @@ def process_food(record: Any, index: int) -> dict[str, Any]:
     else:
         total_amount_clean = None
 
-    # Build output record: replace amount/amount_unit with total_amount, normalize units.
+    # Build output record: keep given fields untouched, only add missing total_amount.
     out_record: dict[str, Any] = {}
-    placed_total = False
+    placed_total = "total_amount" in record
     for k, v in record.items():
-        if k == "units":
-            out_record["units"] = out_units
-        elif k in ("amount", "amount_unit"):
-            if total_amount_clean is not None and not placed_total:
-                out_record["total_amount"] = total_amount_clean
-                placed_total = True
-        else:
-            out_record[k] = v
+        out_record[k] = v
+        if k == "amount_unit" and total_amount_clean is not None and not placed_total:
+            out_record["total_amount"] = total_amount_clean
+            placed_total = True
+    if total_amount_clean is not None and not placed_total:
+        out_record["total_amount"] = total_amount_clean
 
     return {
         "errors": errors,
@@ -423,6 +422,7 @@ def process_food(record: Any, index: int) -> dict[str, Any]:
         "reference_id": clean_text(record.get("reference_id")),
         "basis_unit": basis_unit,
         "amount_label": amount_label,
+        "unit_labels": unit_labels,
         "total_amount": total_amount_clean,
         "per100": per100,
         "portion": portion,
@@ -439,11 +439,28 @@ def format_nutrients(values: dict[str, float | None]) -> str:
         val = values.get(key)
         if val is None:
             continue
-        if key in ("water_ml", "alcohol_g") and val == 0:
-            continue
         decimals = 0 if key == "water_ml" else 1
+        if round_stored(val, decimals) == 0:
+            continue
         parts.append(f"{word} {fmt_num(val, decimals)} {unit}")
     return ", ".join(parts)
+
+
+def format_sum(items: list[dict[str, Any]]) -> str:
+    totals: dict[str, float | None] = {
+        key: sum(res["portion"].get(key) or 0.0 for res in items)
+        for key, _, _ in TOTAL_NUTRIENTS
+    }
+    return format_nutrients(totals)
+
+
+def dish_amount_label(items: list[dict[str, Any]]) -> str:
+    units = {res["basis_unit"] for res in items}
+    if len(units) == 1:
+        unit = next(iter(units))
+        total_amt = sum(res["total_amount"] for res in items if res["total_amount"] is not None)
+        return f" ({fmt_num(total_amt, 3)} {unit})"
+    return ""
 
 
 def run(raw_input: str) -> tuple[int, str]:
@@ -487,56 +504,38 @@ def run(raw_input: str) -> tuple[int, str]:
             lines += ["", "Warnings:"] + [f"- {w}" for w in warnings]
         return 1, "\n".join(lines)
 
-    # Build readable output
+    # Build readable output: per-food (total + per 100), per-dish total, meal total.
     out_lines: list[str] = []
     has_meal = all(res["total_amount"] is not None for res in results)
-    current_dish: str | None = None
-
+    groups: list[tuple[str, list[dict[str, Any]]]] = []
     for res in results:
         dish = res["dish_ru"]
-        if dish != current_dish:
-            if dish:
-                out_lines.append(f"[{dish}]")
-            current_dish = dish
-
-        src = res["source"]
-        if src == "reference":
-            src = f"reference ({res['reference']} {res['reference_id']})"
-
-        indent = "  " if dish else ""
-        if has_meal:
-            summary = format_nutrients(res["portion"])
-            out_lines.append(f"{indent}- {res['name']}: {res['amount_label']} | {summary} | {src}")
+        if groups and groups[-1][0] == dish and dish:
+            groups[-1][1].append(res)
         else:
-            summary = format_nutrients(res["per100"])
-            out_lines.append(
-                f"{indent}- {res['name']} (no amount, per 100 {res['basis_unit']}): {summary} | {src}"
-            )
+            groups.append((dish, [res]))
+
+    for dish, items in groups:
+        if dish:
+            out_lines.append(f"[{dish}]")
+        indent = "  " if dish else ""
+        for res in items:
+            src = res["source"]
+            if src == "reference":
+                src = f"reference ({res['reference']} {res['reference_id']})"
+            amt_part = f": {res['amount_label']}" if has_meal else ""
+            out_lines.append(f"{indent}- {res['name']}{amt_part} | {src}")
+            if has_meal:
+                out_lines.append(f"{indent}  total: {format_nutrients(res['portion'])}")
+            out_lines.append(f"{indent}  per 100 {res['basis_unit']}: {format_nutrients(res['per100'])}")
+            if not has_meal and res["unit_labels"]:
+                out_lines.append(f"{indent}  units: {', '.join(res['unit_labels'])}")
+        if dish and has_meal:
+            out_lines.append(f"  Dish total{dish_amount_label(items)}: {format_sum(items)}")
 
     if has_meal:
-        totals: dict[str, float] = {}
-        incomplete: set[str] = set()
-        for key, _, _ in TOTAL_NUTRIENTS:
-            total = 0.0
-            for res in results:
-                val = res["portion"].get(key)
-                if val is None:
-                    if key not in ("alcohol_g", "water_ml"):
-                        incomplete.add(key)
-                else:
-                    total += val
-            totals[key] = total
-
-        total_parts = [f"{fmt_num(totals['kcal'], 0)} kcal"]
-        for key, word, unit in TOTAL_NUTRIENTS[1:]:
-            val = totals[key]
-            if key in ("alcohol_g", "water_ml") and val == 0:
-                continue
-            decimals = 0 if key == "water_ml" else 1
-            prefix = "≥ " if key in incomplete else ""
-            total_parts.append(f"{word} {prefix}{fmt_num(val, decimals)} {unit}")
         out_lines.append("")
-        out_lines.append("Total: " + ", ".join(total_parts))
+        out_lines.append(f"Total: {format_sum(results)}")
 
     if notes:
         out_lines.append("")
