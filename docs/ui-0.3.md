@@ -35,8 +35,7 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
   by tapping its name): the food form says **Done** in place of Save, and has no Delete or
   Undelete. Done does not save: it hands the food back to the meal's draft, which adds a row
   for a food that the meal does not have. The meal saves it with the meal, if a row uses it:
-  a new food, or a stored one that it changed (marked **new** or **changed**; "Save + 1 new
-  food, 1 changed food"). A stored food handed back as it is stored is not changed. Leaving the
+  a new food, or a stored one that it changed ("Save + 1 new food, 1 changed food"). A stored food handed back as it is stored is not changed. Leaving the
   meal drops its changes. A stored food's form for a meal is at its own path; opened from the
   library, a draft left there for a meal is dropped.
   - Why: a meal is where a wrong value or a missing unit shows; one form edits a food, so the
@@ -111,6 +110,12 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
   `150–250 g`, `no goal`.
 - **Values not given** count as 0 in totals, as in 0.2. No marker.
 - **Fiber** is a nutrient on each screen that shows nutrients.
+- **An ingredient row in the composer:** the food's name in a frame, as the amount and unit
+  are (tapping opens the food, above); under them, one small line with `new` or `changed`
+  (a food that the meal saves) and the food's values as a meal row shows them (each in its
+  bar's colour, the nutrients with goals): `new · 45 kcal · 8.8 g`. No "This meal" line: the
+  chart's bright part and `+` numbers are the meal. No macro split under the chart, here or
+  on the day.
 
 ### The food form (was the product form)
 

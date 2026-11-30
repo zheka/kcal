@@ -1,17 +1,20 @@
 import { useState } from 'preact/hooks';
 import { foodsByRecency, pickIngredient, scanMatch } from '../core/foods';
-import { formatNutrientValue, parseNumber } from '../core/format';
+import { parseNumber } from '../core/format';
 import { ingredientRow, type IngredientRow } from '../core/mealDraft';
 import type { FoodEntry, FoodTable } from '../core/nutrition';
 import { nameKey } from '../core/text';
-import type { Meal } from '../core/types';
+import type { Goals, Meal } from '../core/types';
 import { FoodPicker } from './FoodPicker';
+import { MealValues } from './MealValues';
 import { CloseIcon } from './icons';
 import { ScanChoice } from './ScanChoice';
 
 interface Props {
   /** The foods as the meal's draft sees them: stored, with the ones it makes or changes. */
   foods: FoodTable;
+  /** Which values a food's line shows: those of the meal rows. */
+  goals: Goals;
   /** The meals that the screen read: recent foods first, and their last amounts. */
   meals: readonly Meal[];
   rows: IngredientRow[];
@@ -33,6 +36,7 @@ interface Props {
 /** The ingredients of a meal: rows edited inline, and a picker to add more. */
 export function IngredientsEditor({
   foods,
+  goals,
   meals,
   rows,
   onChange,
@@ -65,23 +69,18 @@ export function IngredientsEditor({
         const amount = parseNumber(row.amountText);
         const portion =
           amount === null ? undefined : food.portion(row.unit_key || undefined, amount);
-        const kcal = portion ? formatNutrientValue(portion.kcal, 'kcal') : '–';
         const error = errors.get(`row.${row.key}`);
+        const status = isNew(food.id) ? 'new' : isChanged(food.id) ? 'changed' : undefined;
         return (
           <div class="ingredient" key={row.key}>
             <div class="ingredient-main">
               <button
                 type="button"
-                class="ingredient-text"
+                class="ingredient-food"
                 aria-label={`Edit food ${food.food.name}`}
                 onClick={() => onOpenFood(food.id)}
               >
-                <span class="ingredient-title">
-                  <span class="ingredient-name">{food.label}</span>
-                  {isNew(food.id) && <span class="badge">new</span>}
-                  {isChanged(food.id) && <span class="badge">changed</span>}
-                </span>
-                <span class="ingredient-kcal">{kcal} kcal</span>
+                <span class="ingredient-name">{food.label}</span>
               </button>
               <input
                 class={`input number ${error ? 'invalid' : ''}`}
@@ -113,6 +112,10 @@ export function IngredientsEditor({
                 <CloseIcon />
               </button>
             </div>
+            <p class="ingredient-values">
+              {status && <span class="food-status">{status} · </span>}
+              {portion ? <MealValues n={portion} goals={goals} /> : '–'}
+            </p>
             {error && <p class="error">{error}</p>}
           </div>
         );

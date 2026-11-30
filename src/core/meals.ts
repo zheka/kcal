@@ -1,4 +1,4 @@
-import { mealsOn, type Totals } from './nutrition';
+import { mealsOn } from './nutrition';
 import { atLocalMinute, localDate, localMinute, localMinuteOf } from './time';
 import type { Meal } from './types';
 
@@ -26,21 +26,4 @@ export function defaultMealMinute(meals: readonly Meal[], date: string, now: Dat
  */
 export function consumedAtFor(local: string, existing: Meal | undefined, now: Date): number {
   return atLocalMinute(local, existing ? new Date(existing.consumed_at) : now);
-}
-
-/**
- * Shares of protein, fat and carbs in the energy they give (4, 9, 4 kcal per gram), in
- * percent; null when there are none.
- */
-export function macroSplit(n: Totals): { protein: number; fat: number; carbs: number } | null {
-  const protein = 4 * n.protein_g;
-  const fat = 9 * n.fat_g;
-  const carbs = 4 * n.carbs_g;
-  const total = protein + fat + carbs;
-  if (total <= 0) return null;
-  return {
-    protein: (100 * protein) / total,
-    fat: (100 * fat) / total,
-    carbs: (100 * carbs) / total,
-  };
 }

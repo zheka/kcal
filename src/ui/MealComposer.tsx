@@ -1,6 +1,4 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { NUTRIENTS } from '../config';
-import { formatNutrient } from '../core/format';
 import {
   deleteMeal,
   draftTable,
@@ -161,9 +159,6 @@ function MealComposer({
   const errors = submitted ? check.errors : new Map<string, string>();
   const others = snapshot.meals.filter((m) => m.id !== draft.id);
   const meal = ingredientsTotals(table, check.ingredients);
-  const summary = NUTRIENTS.filter((n) => (n !== 'water_ml' && n !== 'salt_g') || meal[n] > 0)
-    .map((n) => formatNutrient(meal[n], n))
-    .join(' · ');
   const isStored = draft.old !== undefined;
 
   function submit() {
@@ -186,12 +181,12 @@ function MealComposer({
     >
       <div class="composer-chart">
         <DayChart goals={snapshot.goals} taken={dayTotals(table, others, day)} meal={meal} />
-        <p class="meal-summary">This meal: {summary}</p>
       </div>
 
       <section class="section">
         <IngredientsEditor
           foods={table}
+          goals={snapshot.goals}
           meals={snapshot.meals}
           rows={draft.rows}
           onChange={(rows) => setDraft((d) => ({ ...d, rows }))}

@@ -1,8 +1,6 @@
 import { useMemo } from 'preact/hooks';
-import { Fragment } from 'preact';
-import { NUTRIENT_UNIT, NUTRIENTS, type Nutrient } from '../config';
-import { formatNumber, formatNutrient, formatNutrientValue } from '../core/format';
-import { goalNutrients, hasGoals } from '../core/goals';
+import { formatNumber } from '../core/format';
+import { hasGoals } from '../core/goals';
 import {
   buildFoodTable,
   dayTotals,
@@ -19,6 +17,7 @@ import { isAppFailure } from './shell';
 import { DayChart } from './DayChart';
 import { startMeal } from './drafts';
 import { ChevronLeftIcon, ChevronRightIcon, TodayIcon } from './icons';
+import { MealValues, mealSummary } from './MealValues';
 import { ReadFailed } from './ReadFailed';
 import { navigate, paths, replaceRoute, today } from './router';
 import { useSnapshot } from './snapshot';
@@ -72,44 +71,6 @@ export function DayNav({ date }: { date: string }) {
         <TodayIcon />
       </button>
     </div>
-  );
-}
-
-/**
- * What a meal row shows: the nutrients that have goals and that the meal has (not 0 as shown),
- * so the row says how the meal moves the goals; kcal without goals, or when the meal has none
- * of them.
- */
-export function mealNutrients(n: Totals, goals: Goals): Nutrient[] {
-  const withGoals: Nutrient[] = hasGoals(goals) ? goalNutrients(goals) : ['kcal'];
-  const has = (x: Nutrient) => formatNutrientValue(n[x], x) !== '0';
-  const shown = NUTRIENTS.filter((x) => withGoals.includes(x) && has(x));
-  return shown.length > 0 ? shown : ['kcal'];
-}
-
-/** A meal row's values in words, for screen readers: `306 kcal · 26 g protein`. */
-export function mealSummary(n: Totals, goals: Goals): string {
-  return mealNutrients(n, goals)
-    .map((x) => formatNutrient(n[x], x))
-    .join(' · ');
-}
-
-/**
- * A meal row's values as seen: each in its bar's colour, without the nutrient's word (the
- * chart above names them), so the row stays on one line: `306 kcal · 26 g · 0.2 g`.
- */
-function MealValues({ n, goals }: { n: Totals; goals: Goals }) {
-  return (
-    <span class="meal-totals" aria-hidden="true">
-      {mealNutrients(n, goals).map((x, i) => (
-        <Fragment key={x}>
-          {i > 0 && ' · '}
-          <span class={`meal-value nutrient-${x}`}>
-            {formatNutrientValue(n[x], x)} {NUTRIENT_UNIT[x]}
-          </span>
-        </Fragment>
-      ))}
-    </span>
   );
 }
 

@@ -107,7 +107,9 @@ describe('a new meal', () => {
     expect(screen.getByRole('img', { name: /^kcal/ }).getAttribute('aria-label')).toBe(
       'kcal: 247 taken, 172 this meal, goal ≤ 2000',
     );
-    expect(screen.getByText(/^This meal: 172 kcal/)).toBeTruthy();
+    expect(screen.queryByText(/^This meal/)).toBeNull();
+    // the food's line: the goal nutrients, as a meal row shows them (only kcal has a goal)
+    expect(document.querySelector('.ingredient-values')!.textContent).toBe('172 kcal');
   });
 
   it('does not save without food, or with a bad amount', async () => {
@@ -215,7 +217,7 @@ describe('foods made for the meal', () => {
     expect((await storedData(store)).foods).toHaveLength(3);
 
     // its name opens it again; Done keeps one row
-    expect(screen.getByText('new')).toBeTruthy();
+    expect(screen.getByText('new ·')).toBeTruthy();
     click('Edit food pumpkin soup');
     await at_('/new-food');
     await screen.findByLabelText('Name');
@@ -266,7 +268,7 @@ describe('stored foods edited from the meal', () => {
     click('Done');
     await at_('/new-meal');
     await screen.findByLabelText('Amount of egg');
-    expect(screen.getByText('changed')).toBeTruthy();
+    expect(screen.getByText('changed ·')).toBeTruthy();
     const cup = screen.getByRole('option', { name: 'cup' }) as HTMLOptionElement;
     fireEvent.change(screen.getByLabelText('Unit of egg'), { target: { value: cup.value } });
     type('Amount of egg', '1');
@@ -301,7 +303,7 @@ describe('stored foods edited from the meal', () => {
     type('Name', 'egg');
     click('Done');
     await screen.findByLabelText('Amount of egg');
-    expect(screen.queryByText('changed')).toBeNull();
+    expect(screen.queryByText('changed ·')).toBeNull();
     expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
   });
 

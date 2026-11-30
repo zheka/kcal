@@ -1,7 +1,6 @@
 import { NUTRIENT_LABEL, NUTRIENT_UNIT, NUTRIENTS, type Nutrient } from '../config';
-import { formatNumber, formatNutrientValue } from '../core/format';
+import { formatNutrientValue } from '../core/format';
 import { goalLabel, goalOf } from '../core/goals';
-import { macroSplit } from '../core/meals';
 import { addTotals, type Totals } from '../core/nutrition';
 import type { Goals } from '../core/types';
 
@@ -17,11 +16,11 @@ interface Props {
  * The day, one bar per nutrient, filled from the bottom with what was taken (faded), then the
  * meal being composed (bright); a line at the minimum and one at the maximum, if given
  * (docs/ui-0.3.md, Goals in the chart). Bars of the same unit share one scale, so equal
- * amounts are equally high: 10 g of protein and 10 g of fat; fiber and salt have scales of their own. The macro split is listed below.
+ * amounts are equally high: 10 g of protein and 10 g of fat; fiber and salt
+ * have scales of their own.
  */
 export function DayChart({ goals, taken, meal }: Props) {
   const total = meal ? addTotals(taken, meal) : taken;
-  const split = macroSplit(total);
   const scales = chartScales(goals, total);
 
   return (
@@ -41,12 +40,6 @@ export function DayChart({ goals, taken, meal }: Props) {
           />
         ))}
       </div>
-      {split && (
-        <p class="chart-line">
-          P {formatNumber(split.protein, 0)}% · F {formatNumber(split.fat, 0)}% · C{' '}
-          {formatNumber(split.carbs, 0)}% of energy
-        </p>
-      )}
     </section>
   );
 }

@@ -247,10 +247,9 @@ Where the planning happens.
   or total among protein, fat and carbs; kcal has its own scale, set apart by a thin divider.
   Going over a goal: the bar passes its goal line, and the numbers turn red.
 - A nutrient **without a goal** has a bar too, with a dashed outline and no goal line
-  (`46`, `g · no goal`). Under the bars, the macro split (`P 30% · F 30% · C 40% of energy`,
-  from 4/9/4 kcal per gram).
-- The chart stays at the top of the composer while the ingredients scroll, with a line of
-  the meal's own totals (`This meal: 690 kcal · 48 g protein · …`).
+  (`46`, `g · no goal`). No macro split under the bars (removed in 0.3: noise).
+- The chart stays at the top of the composer while the ingredients scroll; its bright part and
+  `+` numbers are the meal's own totals (0.3: no separate "This meal" line).
 - **Save** logs the meal; **×** closes the composer and discards it.
 - **New foods wait for the meal** (agreed). A product created from the composer, or a unit
   added to a food there, is **pending**: it exists only in this meal until the meal is saved,

@@ -393,19 +393,21 @@ select.input.base {
   min-width: 40px;
 }
 
-/* The food's name and kcal: tapping opens the food. */
-.ingredient-text {
+/* The food's name, framed as the amount and unit are: tapping opens the food. */
+.ingredient-food {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
-  min-height: 48px;
-  justify-content: center;
-  padding: 0;
-  border: none;
-  background: none;
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
   color: inherit;
   font: inherit;
   text-align: left;
+  cursor: pointer;
 }
 
 .ingredient-name {
@@ -415,28 +417,17 @@ select.input.base {
   white-space: nowrap;
 }
 
-.ingredient-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
+/* A food that the meal made or changed, saved with it: "new · 45 kcal". */
+.food-status {
+  font-style: italic;
 }
 
-/* A food that the meal made or changed, saved with it. */
-.badge {
-  flex: none;
-  padding: 1px 8px;
-  border: 1px solid var(--accent);
-  border-radius: 999px;
-  color: var(--accent);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.ingredient-kcal {
+/* The food's values, as in a meal row: each in its bar's colour. */
+.ingredient-values {
+  margin: 0;
   color: var(--muted);
   font-size: 0.8125rem;
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .ingredient-main .input {
@@ -892,16 +883,6 @@ select.input.base {
   text-align: center;
 }
 
-.chart-line {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 12px;
-  color: var(--muted);
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
-}
-
 /* Meal composer: the chart stays in view while ingredients scroll */
 
 .composer-chart {
@@ -914,12 +895,6 @@ select.input.base {
   padding: 8px 0;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
-}
-
-.meal-summary {
-  text-align: center;
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Quick buttons: round, stacked in the bottom-right corner (Android's floating buttons) */
