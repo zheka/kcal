@@ -2,7 +2,7 @@ import { cleanup, render } from '@testing-library/preact';
 import { afterEach, describe, expect, it } from 'vitest';
 import { totalsOf } from '../core/nutrition';
 import type { Goals } from '../core/types';
-import { chartScales, DayChart } from './DayChart';
+import { chartScales, DayChart, takenState } from './DayChart';
 
 /** Height of each bar's "taken" part, by nutrient. */
 function takenHeights(container: Element): Record<string, string> {
@@ -89,5 +89,16 @@ describe('the day chart', () => {
   it('keeps an empty day flat', () => {
     const { container } = render(<DayChart goals={none} taken={totalsOf({})} />);
     expect(Object.values(takenHeights(container))).toEqual(Array(7).fill('0%'));
+  });
+
+  it('shows the taken number red above the maximum, green above the minimum, as rounded', () => {
+    expect(takenState(2100, 'kcal', undefined, 2000)).toBe('over');
+    expect(takenState(2000.4, 'kcal', undefined, 2000)).toBe('');
+    expect(takenState(151, 'protein_g', 150, undefined)).toBe('met');
+    expect(takenState(150, 'protein_g', 150, undefined)).toBe('');
+    expect(takenState(150.4, 'protein_g', 150, undefined)).toBe('');
+    expect(takenState(1800, 'water_ml', 1500, 2000)).toBe('met');
+    expect(takenState(2001, 'water_ml', 1500, 2000)).toBe('over');
+    expect(takenState(10, 'fat_g', undefined, undefined)).toBe('');
   });
 });

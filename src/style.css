@@ -886,6 +886,15 @@ select.input.base {
   font-weight: 600;
 }
 
+/* Against the goal: above the maximum (red wins), or above the minimum */
+.bar-numbers.over {
+  color: var(--danger);
+}
+
+.bar-numbers.met {
+  color: var(--accent);
+}
+
 /* The meal being composed: its own line, in the nutrient's colour */
 .bar-meal-value {
   font-size: 0.875rem;

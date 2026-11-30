@@ -124,9 +124,28 @@ function Bar({
           <div key={i} class="bar-goal" style={{ bottom: pct(v) }} />
         ))}
       </div>
-      <span class="bar-numbers">{value(taken)}</span>
+      <span class={['bar-numbers', takenState(taken, nutrient, min, max)].join(' ')}>
+        {value(taken)}
+      </span>
       {meal !== undefined && <span class="bar-meal-value">+ {value(mealValue)}</span>}
       <span class="bar-goal-text">{goal}</span>
     </div>
   );
+}
+
+/**
+ * How the taken number stands against the goal, as shown (both rounded as on screen): `over`
+ * above the maximum (red; above the minimum too, then), `met` above the minimum (green), else
+ * nothing.
+ */
+export function takenState(
+  taken: number,
+  n: Nutrient,
+  min: number | undefined,
+  max: number | undefined,
+): '' | 'over' | 'met' {
+  const shown = (v: number) => Number(formatNutrientValue(v, n));
+  if (max !== undefined && shown(taken) > shown(max)) return 'over';
+  if (min !== undefined && shown(taken) > shown(min)) return 'met';
+  return '';
 }
