@@ -18,6 +18,7 @@ export const NUTRIENTS = [
   'fat_g',
   'carbs_g',
   'fiber_g',
+  'salt_g',
   'water_ml',
 ] as const satisfies readonly (keyof Nutrients)[];
 export type Nutrient = (typeof NUTRIENTS)[number];
@@ -29,6 +30,7 @@ export const NUTRIENT_UNIT: Readonly<Record<Nutrient, string>> = {
   fat_g: 'g',
   carbs_g: 'g',
   fiber_g: 'g',
+  salt_g: 'g',
   water_ml: 'ml',
 };
 
@@ -38,6 +40,7 @@ export const NUTRIENT_LABEL: Readonly<Record<Nutrient, string>> = {
   fat_g: 'Fat',
   carbs_g: 'Carbs',
   fiber_g: 'Fiber',
+  salt_g: 'Salt',
   water_ml: 'Water',
 };
 
@@ -48,6 +51,7 @@ export const NUTRIENT_WORD: Readonly<Record<Nutrient, string>> = {
   fat_g: 'fat',
   carbs_g: 'carbs',
   fiber_g: 'fiber',
+  salt_g: 'salt',
   water_ml: 'water',
 };
 

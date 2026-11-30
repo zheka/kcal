@@ -23,9 +23,18 @@ const none: Goals = { at_least: {}, at_most: {} };
 afterEach(cleanup);
 
 describe('the day chart', () => {
-  it('shares one scale among nutrients of the same unit; water and kcal have their own', () => {
-    const total = totalsOf({ carbs_g: 160, fat_g: 40, kcal: 1500, protein_g: 100, water_ml: 900 });
-    const scales = chartScales(goals, total);
+  it('shares one scale among nutrients of the same unit; water, kcal and salt have their own', () => {
+    const total = totalsOf({
+      carbs_g: 160,
+      fat_g: 40,
+      kcal: 1500,
+      protein_g: 100,
+      salt_g: 4,
+      water_ml: 900,
+    });
+    const scales = chartScales({ ...goals, at_most: { ...goals.at_most, salt_g: 5 } }, total);
+    // salt (a few g) is not on the scale of the macros
+    expect(scales.get('salt')).toBe(5);
     expect(scales.get('kcal')).toBe(2000);
     // carbs (160 g, no goal) is above the protein goal (120 g)
     expect(scales.get('g')).toBe(160);
@@ -37,7 +46,14 @@ describe('the day chart', () => {
     const { container } = render(
       <DayChart
         goals={goals}
-        taken={totalsOf({ carbs_g: 60, fat_g: 30, kcal: 500, protein_g: 30, water_ml: 500 })}
+        taken={totalsOf({
+          carbs_g: 60,
+          fat_g: 30,
+          kcal: 500,
+          protein_g: 30,
+          salt_g: 2,
+          water_ml: 500,
+        })}
       />,
     );
     expect(takenHeights(container)).toEqual({
@@ -46,6 +62,7 @@ describe('the day chart', () => {
       fat_g: '25%',
       carbs_g: '50%',
       fiber_g: '0%',
+      salt_g: '100%',
       water_ml: '25%',
     });
   });
@@ -57,11 +74,19 @@ describe('the day chart', () => {
     expect(column('protein_g').querySelectorAll('.bar-goal')).toHaveLength(1);
     expect(column('fat_g').querySelectorAll('.bar-goal')).toHaveLength(0);
     const labels = [...container.querySelectorAll('.bar-goal-text')].map((e) => e.textContent);
-    expect(labels).toEqual(['≤ 2000', '≥ 120 g', 'no goal', 'no goal', 'no goal', '1500–2000 ml']);
+    expect(labels).toEqual([
+      '≤ 2000',
+      '≥ 120 g',
+      'no goal',
+      'no goal',
+      'no goal',
+      'no goal',
+      '1500–2000 ml',
+    ]);
   });
 
   it('keeps an empty day flat', () => {
     const { container } = render(<DayChart goals={none} taken={totalsOf({})} />);
-    expect(Object.values(takenHeights(container))).toEqual(['0%', '0%', '0%', '0%', '0%', '0%']);
+    expect(Object.values(takenHeights(container))).toEqual(Array(7).fill('0%'));
   });
 });

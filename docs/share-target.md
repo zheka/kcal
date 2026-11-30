@@ -86,7 +86,7 @@ name: торт «Птичье молоко» (классический)
 basis: per_100g          # per_100ml, per_30g; anything after the base (per_100g_cooked) is ignored
 piece_size: 110g         # optional: a unit with no name, in the food's base
 calories_kcal: 445
-protein_g: 3.5           # and fat_g, carbs_g, fiber_g, water_ml; a value not given stays empty
+protein_g: 3.5           # and fat_g, carbs_g, fiber_g, salt_g, water_ml; a value not given stays empty
 notes: …                 # any other key is ignored: a food has no notes
 ```
 

@@ -63,13 +63,15 @@ export function DayNav({ date }: { date: string }) {
 }
 
 /**
- * What a meal row shows: the nutrients that have goals, so every meal (a glass of water too)
- * shows how it moves each goal; kcal without goals. Water is only `ml`: the row stays on one
- * line with four goals.
+ * What a meal row shows: the nutrients that have goals and that the meal has (not 0 as shown),
+ * so the row says how the meal moves the goals and stays on one line; kcal without goals, or
+ * when the meal has none of them. Water is only `ml`.
  */
 export function mealSummary(n: Totals, goals: Goals): string {
-  const shown: Nutrient[] = hasGoals(goals) ? goalNutrients(goals) : ['kcal'];
-  return NUTRIENTS.filter((x) => shown.includes(x))
+  const withGoals: Nutrient[] = hasGoals(goals) ? goalNutrients(goals) : ['kcal'];
+  const has = (x: Nutrient) => formatNutrientValue(n[x], x) !== '0';
+  const shown = NUTRIENTS.filter((x) => withGoals.includes(x) && has(x));
+  return (shown.length > 0 ? shown : (['kcal'] as Nutrient[]))
     .map((x) => (x === 'water_ml' ? `${formatNutrientValue(n[x], x)} ml` : formatNutrient(n[x], x)))
     .join(' · ');
 }

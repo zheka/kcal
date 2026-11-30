@@ -19,6 +19,7 @@
   --fat: #f2bf4a;
   --carbs: #b98cf0;
   --fiber: #d0915c;
+  --salt: #ee8fae;
   --water: #5cc0f2;
   --tap: 48px;
   --radius: 10px;
@@ -814,6 +815,10 @@ select.input.base {
 
 .nutrient-fiber_g {
   --color: var(--fiber);
+}
+
+.nutrient-salt_g {
+  --color: var(--salt);
 }
 
 .nutrient-water_ml {

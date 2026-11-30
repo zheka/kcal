@@ -16,7 +16,7 @@ test.describe('day screen', () => {
       expect(box.width, `${name} is too small to tap`).toBeGreaterThanOrEqual(48);
     }
     await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
-    await expect(page.getByRole('img')).toHaveCount(6);
+    await expect(page.getByRole('img')).toHaveCount(7);
     const rows = page.locator('.meal-row');
     await expect(rows).toHaveCount(6);
     for (const row of await rows.all()) await expectOnScreen(row);

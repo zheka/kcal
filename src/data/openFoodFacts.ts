@@ -168,7 +168,8 @@ export function parseProduct(json: unknown, code: string, language?: string): Lo
 
 /**
  * The label values we track, per 100 g or ml: kcal (from kJ when only that is given), the
- * macros and fiber. Open Food Facts gives no water.
+ * macros, fiber and salt (from sodium when only that is given: salt = sodium × 2.5). Open
+ * Food Facts gives no water.
  */
 function per100(nutriments: Record<string, unknown>): Nutrients {
   const get = (key: string) => number(nutriments[key]);
@@ -185,6 +186,10 @@ function per100(nutriments: Record<string, unknown>): Nutrients {
   if (fat !== undefined) values.fat_g = fat;
   if (carbs !== undefined) values.carbs_g = carbs;
   if (fiber !== undefined) values.fiber_g = fiber;
+  const salt = get('salt_100g');
+  const sodium = get('sodium_100g');
+  if (salt !== undefined) values.salt_g = salt;
+  else if (sodium !== undefined) values.salt_g = sodium * 2.5;
   return values;
 }
 

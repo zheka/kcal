@@ -24,6 +24,8 @@ const skyr = {
       carbohydrates_100g: 4,
       sugars_100g: 4,
       fiber_100g: 0.5,
+      salt_100g: 0.1,
+      sodium_100g: 0.04,
     },
     // returned though not asked for: left out
     nutriments_estimated: { calcium_100g: 0.1 },
@@ -49,7 +51,7 @@ describe('parseProduct', () => {
       servingSize: '150 g',
       serving: 150,
       liquid: false,
-      per100: { kcal: 63, protein_g: 11, fat_g: 0.2, carbs_g: 4, fiber_g: 0.5 },
+      per100: { kcal: 63, protein_g: 11, fat_g: 0.2, carbs_g: 4, fiber_g: 0.5, salt_g: 0.1 },
     });
   });
 
@@ -61,6 +63,15 @@ describe('parseProduct', () => {
   it('converts kJ to kcal when kcal is missing', () => {
     const kj = { status: 1, product: { product_name: 'Bar', nutriments: { energy_100g: 1674 } } };
     expect(data(kj).per100.kcal).toBeCloseTo(400.1, 1);
+  });
+
+  it('gives salt from sodium when salt is missing: salt = sodium × 2.5', () => {
+    const product = (nutriments: object) => ({
+      status: 1,
+      product: { product_name: 'Ham', nutriments },
+    });
+    expect(data(product({ sodium_100g: 0.8 })).per100.salt_g).toBeCloseTo(2, 6);
+    expect(data(product({})).per100).not.toHaveProperty('salt_g');
   });
 
   it('recognises drinks, whose values are per 100 ml', () => {
