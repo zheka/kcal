@@ -1,12 +1,12 @@
 ---
 name: report-food-values
-description: Reports one food's nutrition values as a one-line JSON for the kcal calorie tracker, copied from its label, Open Food Facts, a restaurant's published nutrition or a food composition database, or estimated. Use when the user sends a label photo, a barcode, a product name, or describes one food or dish and wants its values for kcal.
+description: Reports one food's nutrition values as a one-line JSON record for a nutrition database, copied from its label, Open Food Facts, a restaurant's published nutrition or a food composition database, or estimated. Use when the user sends a label photo, a barcode, a product name, or describes one food or dish and wants its values.
 ---
 
-# Report food values for kcal
+# Report food values
 
-Report what the source says, in its own units and convention. Never convert or compute: kcal does
-that.
+The record is imported by code that converts and checks it: report what the source says, in its
+own units and convention, and never convert or compute.
 
 ## Steps
 
