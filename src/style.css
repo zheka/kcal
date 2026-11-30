@@ -728,6 +728,11 @@ select.input.base {
   text-align: center;
 }
 
+/* Next to the arrows, as one group, with a gap that keeps it apart from ›. */
+.day-nav .go-today {
+  margin-left: 16px;
+}
+
 .day {
   display: flex;
   flex-direction: column;

@@ -64,7 +64,7 @@ export function DayNav({ date }: { date: string }) {
       </button>
       <button
         type="button"
-        class="icon-button push-right"
+        class="icon-button go-today"
         aria-label="Go to today"
         disabled={date === today.value}
         onClick={() => replaceRoute(paths.today())}
