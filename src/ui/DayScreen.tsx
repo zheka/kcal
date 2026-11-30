@@ -1,5 +1,6 @@
 import { useMemo } from 'preact/hooks';
-import { NUTRIENTS, type Nutrient } from '../config';
+import { Fragment } from 'preact';
+import { NUTRIENT_UNIT, NUTRIENTS, type Nutrient } from '../config';
 import { formatNumber, formatNutrient, formatNutrientValue } from '../core/format';
 import { goalNutrients, hasGoals } from '../core/goals';
 import {
@@ -64,16 +65,40 @@ export function DayNav({ date }: { date: string }) {
 
 /**
  * What a meal row shows: the nutrients that have goals and that the meal has (not 0 as shown),
- * so the row says how the meal moves the goals and stays on one line; kcal without goals, or
- * when the meal has none of them. Water is only `ml`.
+ * so the row says how the meal moves the goals; kcal without goals, or when the meal has none
+ * of them.
  */
-export function mealSummary(n: Totals, goals: Goals): string {
+export function mealNutrients(n: Totals, goals: Goals): Nutrient[] {
   const withGoals: Nutrient[] = hasGoals(goals) ? goalNutrients(goals) : ['kcal'];
   const has = (x: Nutrient) => formatNutrientValue(n[x], x) !== '0';
   const shown = NUTRIENTS.filter((x) => withGoals.includes(x) && has(x));
-  return (shown.length > 0 ? shown : (['kcal'] as Nutrient[]))
-    .map((x) => (x === 'water_ml' ? `${formatNutrientValue(n[x], x)} ml` : formatNutrient(n[x], x)))
+  return shown.length > 0 ? shown : ['kcal'];
+}
+
+/** A meal row's values in words, for screen readers: `306 kcal · 26 g protein`. */
+export function mealSummary(n: Totals, goals: Goals): string {
+  return mealNutrients(n, goals)
+    .map((x) => formatNutrient(n[x], x))
     .join(' · ');
+}
+
+/**
+ * A meal row's values as seen: each in its bar's colour, without the nutrient's word (the
+ * chart above names them), so the row stays on one line: `306 kcal · 26 g · 0.2 g`.
+ */
+function MealValues({ n, goals }: { n: Totals; goals: Goals }) {
+  return (
+    <span class="meal-totals" aria-hidden="true">
+      {mealNutrients(n, goals).map((x, i) => (
+        <Fragment key={x}>
+          {i > 0 && ' · '}
+          <span class={`meal-value nutrient-${x}`}>
+            {formatNutrientValue(n[x], x)} {NUTRIENT_UNIT[x]}
+          </span>
+        </Fragment>
+      ))}
+    </span>
+  );
 }
 
 /** The meals of one day: from its start to the start of the next day. */
@@ -109,12 +134,12 @@ export function DayScreen({ date }: { date: string }) {
         {meals.length === 0 && <li class="empty">No meals.</li>}
         {meals.map((meal) => (
           <li key={meal.id}>
-            <button type="button" class="meal-row" onClick={() => navigate(paths.meal(meal.id))}>
-              <span class="meal-time">{localMinuteOf(meal.consumed_at).slice(11)}</span>
-              <span class="meal-totals">
-                {mealSummary(ingredientsTotals(foods, meal.ingredients), goals)}
-              </span>
-            </button>
+            <MealRow
+              time={localMinuteOf(meal.consumed_at).slice(11)}
+              totals={ingredientsTotals(foods, meal.ingredients)}
+              goals={goals}
+              open={() => navigate(paths.meal(meal.id))}
+            />
           </li>
         ))}
       </ul>
@@ -163,5 +188,20 @@ function QuickButtons({
         </button>
       ))}
     </nav>
+  );
+}
+
+function MealRow(props: { time: string; totals: Totals; goals: Goals; open: () => void }) {
+  const { time, totals, goals, open } = props;
+  return (
+    <button
+      type="button"
+      class="meal-row"
+      aria-label={`${time}, ${mealSummary(totals, goals)}`}
+      onClick={open}
+    >
+      <span class="meal-time">{time}</span>
+      <MealValues n={totals} goals={goals} />
+    </button>
   );
 }

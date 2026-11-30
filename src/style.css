@@ -771,6 +771,13 @@ select.input.base {
 
 .meal-totals {
   flex: 1;
+  color: var(--muted);
+}
+
+/* Each value in its bar's colour: the chart above names them */
+.meal-value {
+  color: var(--color);
+  white-space: nowrap;
 }
 
 /* Day chart: taken (faded), this meal (bright); a line at the minimum and one at the maximum */
