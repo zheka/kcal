@@ -69,6 +69,32 @@ Units: cup = 200 g.
 {"name":"High Protein Hazelnut Pudding","generic_name_ru":"пудинг","brand":"Ehrmann","source":"label","basis_amount":100,"basis_unit":"g","calories_kcal":80,"energy_kj":309,"protein_g":10,"fat_g":1,"carbs_g":6,"salt_g":0.12,"units":[{"name_en":"cup","size":200}],"notes":"no fiber line on the label"}
 ```
 
+## More examples
+
+A drink, EU label:
+
+```json
+{"name":"Coca-Cola Original Taste","generic_name_ru":"кола","brand":"Coca-Cola","source":"label","basis_amount":100,"basis_unit":"ml","calories_kcal":42,"energy_kj":180,"protein_g":0,"fat_g":0,"carbs_g":10.6,"salt_g":0,"hydration":true,"units":[{"name_en":"can","size":330}],"notes":"no fiber line on the label"}
+```
+
+A US label, per serving only:
+
+```json
+{"name":"Peanut Butter Cups","generic_name_ru":"конфеты","brand":"Reese's","source":"label","basis_amount":42,"basis_unit":"g","calories_kcal":210,"protein_g":5,"fat_g":13,"carbs_and_fiber_g":24,"fiber_g":1,"sodium_mg":150,"units":[{"size":21}],"notes":"serving = 2 cups"}
+```
+
+A reference, no energy:
+
+```json
+{"name_ru":"яйцо куриное вареное","source":"reference","reference":"usda","reference_id":"173424","basis_amount":100,"basis_unit":"g","protein_g":12.6,"fat_g":10.6,"carbs_and_fiber_g":1.12,"fiber_g":0,"sodium_mg":124,"units":[{"name_en":"M","size":50},{"name_en":"L","size":58}],"notes":"Egg, whole, cooked, hard-boiled; unit sizes typical, without shell"}
+```
+
+A restaurant dish with no published nutrition, estimated as a whole:
+
+```json
+{"name_ru":"салат цезарь с креветками","source":"estimate","basis_amount":100,"basis_unit":"g","protein_g":8,"fat_g":11,"carbs_g":5,"fiber_g":1,"salt_g":0.9,"units":[{"size":300}],"notes":"typical recipe: romaine, shrimp, croutons, parmesan, Caesar dressing; portion about 300 g; dressing amount varies most"}
+```
+
 ## Common mistakes
 
 - Converting: sodium to salt, kJ to kcal, a serving to 100 g, fiber out of carbs. Give it as the
