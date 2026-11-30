@@ -255,8 +255,7 @@ Where the planning happens.
   added to a food there, is **pending**: it exists only in this meal until the meal is saved,
   and is saved together with it; **×** discards it with the meal, without asking. Rows with a
   pending food show a **new** badge (tapping it opens the food to edit), pending units are
-  marked new in the unit selector ("cup (new)"), and Save says what it saves ("Save + 1 new
-  food, 1 new unit"). The product form opened from a meal says **Done** instead of Save; a
+  marked new in the unit selector ("cup (new)"), and Save says what it saves ("Save + 1 new food, 1 new unit"; 0.3: "Save (+2)"). The product form opened from a meal says **Done** instead of Save; a
   scanned barcode that is already in the library offers **Add it** (to the meal) instead of
   Open it. The recipe form works the same way.
 - **Eat again** (agreed): open any past meal and press **Eat again**; the composer opens with a

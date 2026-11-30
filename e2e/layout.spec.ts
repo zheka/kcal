@@ -144,7 +144,7 @@ test.describe('meal composer', () => {
     await expectOnScreen(page.getByRole('button', { name: 'Edit food Pumpkin soup at the café' }));
     await expectOnScreen(page.getByText('new ·'));
     await expectOnScreen(page.getByText('changed ·'));
-    const save = page.getByRole('button', { name: 'Save + 1 new food, 1 changed food' });
+    const save = page.getByRole('button', { name: 'Save (+2)' });
     await expectOnScreen(save);
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     await save.click();

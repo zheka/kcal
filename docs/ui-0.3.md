@@ -35,7 +35,7 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
   by tapping its name): the food form says **Done** in place of Save, and has no Delete or
   Undelete. Done does not save: it hands the food back to the meal's draft, which adds a row
   for a food that the meal does not have. The meal saves it with the meal, if a row uses it:
-  a new food, or a stored one that it changed ("Save + 1 new food, 1 changed food"). A stored food handed back as it is stored is not changed. Leaving the
+  a new food, or a stored one that it changed ("Save (+2)": one count, so the button stays on one line; each food's line says new or changed). A stored food handed back as it is stored is not changed. Leaving the
   meal drops its changes. A stored food's form for a meal is at its own path; opened from the
   library, a draft left there for a meal is dropped.
   - Why: a meal is where a wrong value or a missing unit shows; one form edits a food, so the

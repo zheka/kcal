@@ -210,7 +210,7 @@ function saveOf(draft: MealDraft, meal: Meal): MealSave {
   return { old, next };
 }
 
-/** The foods that a save makes and changes: for "Save + 1 new food, 1 changed food". */
+/** The foods that a save makes and changes: for "Save (+2)". */
 export function whatsNew(draft: MealDraft, ingredients: readonly Ingredient[]) {
   const used = new Set(ingredients.map((i) => i.food_id));
   const saved = draft.foods.filter((f) => used.has(f.id));
@@ -220,11 +220,13 @@ export function whatsNew(draft: MealDraft, ingredients: readonly Ingredient[]) {
   };
 }
 
-/** "Save", or what the save makes too: "Save + 1 new food, 2 changed foods". */
+/**
+ * "Save", or "Save (+3)" with the foods that the save makes and changes too: short, on one
+ * line; each food's line says which it is.
+ */
 export function saveLabel({ foods, changed }: { foods: number; changed: number }): string {
-  const count = (n: number, what: string) => n > 0 && `${n} ${what} food${n === 1 ? '' : 's'}`;
-  const parts = [count(foods, 'new'), count(changed, 'changed')].filter(Boolean);
-  return parts.length > 0 ? `Save + ${parts.join(', ')}` : 'Save';
+  const n = foods + changed;
+  return n > 0 ? `Save (+${n})` : 'Save';
 }
 
 /**

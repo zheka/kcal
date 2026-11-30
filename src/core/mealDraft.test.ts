@@ -86,8 +86,8 @@ describe('the meal draft', () => {
     expect(save!.old).toEqual({ foods: [egg] });
     expect(save!.next.foods).toEqual([soup, eggWithCup]);
     expect(whatsNew(d, ingredients)).toEqual({ foods: 1, changed: 1 });
-    expect(saveLabel(whatsNew(d, ingredients))).toBe('Save + 1 new food, 1 changed food');
-    expect(saveLabel({ foods: 0, changed: 2 })).toBe('Save + 2 changed foods');
+    expect(saveLabel(whatsNew(d, ingredients))).toBe('Save (+2)');
+    expect(saveLabel({ foods: 0, changed: 2 })).toBe('Save (+2)');
     expect(saveLabel({ foods: 0, changed: 0 })).toBe('Save');
   });
 

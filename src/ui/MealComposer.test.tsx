@@ -227,7 +227,7 @@ describe('foods made for the meal', () => {
     await screen.findByLabelText('Amount of pumpkin soup at the café');
     expect(screen.getAllByLabelText(/^Amount of/)).toHaveLength(1);
 
-    click('Save + 1 new food');
+    click('Save (+1)');
     await at_('/');
     const after = await storedData(store);
     const soup = after.foods.find((f) => f.name === 'pumpkin soup at the café')!;
@@ -274,7 +274,7 @@ describe('stored foods edited from the meal', () => {
     type('Amount of egg', '1');
     expect((await storedData(store)).foods.find((f) => f.id === egg.id)).toEqual(egg);
 
-    click('Save + 1 changed food');
+    click('Save (+1)');
     await at_('/');
     const after = await storedData(store);
     const units = after.foods.find((f) => f.id === egg.id)!.units;
@@ -295,7 +295,7 @@ describe('stored foods edited from the meal', () => {
     type('Name', 'egg, boiled');
     click('Done');
     await screen.findByLabelText('Amount of egg, boiled');
-    expect(screen.getByRole('button', { name: 'Save + 1 changed food' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save (+1)' })).toBeTruthy();
 
     click('Edit food egg, boiled');
     await screen.findByLabelText('Name');
@@ -342,7 +342,7 @@ describe('a scan in the meal', () => {
     await waitFor(() => expect(input('Name').value).toBe('Skyr Natur (Arla)'));
     click('Done');
     await screen.findByLabelText('Amount of Skyr Natur (Arla)');
-    click('Save + 1 new food');
+    click('Save (+1)');
     await at_('/');
     const skyrFood = (await storedData(store)).foods.find((f) => f.barcodes.includes(code))!;
     expect(skyrFood.label.per_100.kcal).toBe(63);

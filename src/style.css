@@ -403,7 +403,7 @@ select.input.base {
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--bg);
   color: inherit;
   font: inherit;
   text-align: left;

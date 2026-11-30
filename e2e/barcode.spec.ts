@@ -109,7 +109,7 @@ test('a scan in the meal with no match: a new food, filled; Done puts it in the 
   await expectOnScreen(page.getByRole('button', { name: 'Edit food Skyr Natur (Arla)' }));
   await expectNoHorizontalScroll(page);
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-meal.png` });
-  await page.getByRole('button', { name: 'Save + 1 new food' }).click();
+  await page.getByRole('button', { name: 'Save (+1)' }).click();
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
   await expect(page.locator('.meal-row')).toHaveCount(7);
   // saved with the meal: in the library
