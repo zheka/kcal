@@ -33,6 +33,8 @@ dish, never split into ingredients.
 - **Basis.** `basis_amount` and `basis_unit` (`g` or `ml`) as the source gives the values:
   per 100 whenever it has it, a serving only if it has nothing else. Estimate: `ml` for a drink,
   `g` for anything eaten (soups and yoghurts too).
+- **Barcode.** `barcode`, a string of the digits as printed, when the photo shows one or the values
+  come from Open Food Facts. Never made up.
 - **Values,** each key only for what it names:
   - `calories_kcal` (label, open_food_facts, restaurant only), `energy_kj` if given
   - `protein_g`, `fat_g`
@@ -66,7 +68,7 @@ Units: cup = 200 g.
 ```
 
 ```json
-{"name":"High Protein Hazelnut Pudding","generic_name_ru":"пудинг","brand":"Ehrmann","source":"label","basis_amount":100,"basis_unit":"g","calories_kcal":80,"energy_kj":309,"protein_g":10,"fat_g":1,"carbs_g":6,"salt_g":0.12,"units":[{"name_en":"cup","size":200}],"notes":"no fiber line on the label"}
+{"name":"High Protein Hazelnut Pudding","generic_name_ru":"пудинг","brand":"Ehrmann","barcode":"4002971244403","source":"label","basis_amount":100,"basis_unit":"g","calories_kcal":80,"energy_kj":309,"protein_g":10,"fat_g":1,"carbs_g":6,"salt_g":0.12,"units":[{"name_en":"cup","size":200}],"notes":"no fiber line on the label"}
 ```
 
 ## More examples
@@ -74,7 +76,7 @@ Units: cup = 200 g.
 A drink, EU label:
 
 ```json
-{"name":"Coca-Cola Original Taste","generic_name_ru":"кола","brand":"Coca-Cola","source":"label","basis_amount":100,"basis_unit":"ml","calories_kcal":42,"energy_kj":180,"protein_g":0,"fat_g":0,"carbs_g":10.6,"salt_g":0,"hydration":true,"units":[{"name_en":"can","size":330}],"notes":"no fiber line on the label"}
+{"name":"Coca-Cola Original Taste","generic_name_ru":"кола","brand":"Coca-Cola","barcode":"5449000214911","source":"label","basis_amount":100,"basis_unit":"ml","calories_kcal":42,"energy_kj":180,"protein_g":0,"fat_g":0,"carbs_g":10.6,"salt_g":0,"hydration":true,"units":[{"name_en":"can","size":330}],"notes":"no fiber line on the label"}
 ```
 
 A US label, per serving only:
@@ -103,5 +105,6 @@ A restaurant dish with no published nutrition, estimated as a whole:
 - `0` for a value the source doesn't give; a water amount.
 - Rounding: numbers as precise as the source; "< 0.5", "Spuren" → `0`.
 - Both `name` and `name_ru`.
+- A barcode as a number: leading zeros are lost.
 - A reference without an entry you looked up: that is an estimate.
 - Pretty-printed JSON, or text after the block.
