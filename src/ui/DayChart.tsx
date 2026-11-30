@@ -17,7 +17,7 @@ interface Props {
  * The day, one bar per nutrient, filled from the bottom with what was taken (faded), then the
  * meal being composed (bright); a line at the minimum and one at the maximum, if given
  * (docs/ui-0.3.md, Goals in the chart). Bars of the same unit share one scale, so equal
- * amounts are equally high: 10 g of protein and 10 g of salt. The macro split is listed below.
+ * amounts are equally high: 10 g of protein and 10 g of fat; salt has a scale of its own. The macro split is listed below.
  */
 export function DayChart({ goals, taken, meal }: Props) {
   const total = meal ? addTotals(taken, meal) : taken;
@@ -35,9 +35,9 @@ export function DayChart({ goals, taken, meal }: Props) {
             goals={goals}
             taken={taken[n]}
             meal={meal?.[n]}
-            scale={scales.get(NUTRIENT_UNIT[n]) ?? 0}
-            // A gap where the unit, and so the scale, changes.
-            newScale={i > 0 && NUTRIENT_UNIT[n] !== NUTRIENT_UNIT[NUTRIENTS[i - 1]!]}
+            scale={scales.get(scaleOf(n)) ?? 0}
+            // A gap where the scale changes.
+            newScale={i > 0 && scaleOf(n) !== scaleOf(NUTRIENTS[i - 1]!)}
           />
         ))}
       </div>
@@ -52,16 +52,23 @@ export function DayChart({ goals, taken, meal }: Props) {
 }
 
 /**
- * The full height of the bars of each unit: the largest goal or total among the nutrients
- * measured in it.
+ * The scale a nutrient's bar shares: its unit's, but salt has its own. A day's salt is a few
+ * grams; on the scale of 150 g of protein, its bar would be empty.
+ */
+export function scaleOf(n: Nutrient): string {
+  return n === 'salt_g' ? 'salt' : NUTRIENT_UNIT[n];
+}
+
+/**
+ * The full height of the bars of each scale: the largest goal or total among its nutrients.
  */
 export function chartScales(goals: Goals, total: Totals): Map<string, number> {
   const scales = new Map<string, number>();
   for (const n of NUTRIENTS) {
-    const unit = NUTRIENT_UNIT[n];
+    const scale = scaleOf(n);
     const { min, max } = goalOf(goals, n);
     const highest = Math.max(min ?? 0, max ?? 0, total[n]);
-    scales.set(unit, Math.max(scales.get(unit) ?? 0, highest));
+    scales.set(scale, Math.max(scales.get(scale) ?? 0, highest));
   }
   return scales;
 }
