@@ -42,9 +42,9 @@ make up what you don't know.
    rest and list it under "Assumed": all of it was eaten; cooking fat as usual for the dish; no
    table condiments; the most common recipe. At most three questions, the most uncertain first,
    each with your guess; at most two rounds; then, or when they say go ahead, use your guesses.
-6. **This meal or another**, from the context. A correction or more of the same meal (an answer
-   to a question, "and a coffee") gives the whole meal again; other food (a later meal, another
-   product) gives only its foods.
+6. **Always one meal:** everything in a message is one meal; never ask whether to split it. A
+   correction or more for it (an answer to a question, "and a coffee") gives the whole meal
+   again; a later message about other food is a new meal with only its foods.
 7. **The summary:** compute it from the records (below).
 
 ## Numbers
@@ -213,7 +213,7 @@ A restaurant dish with no published nutrition: one food, valued as a whole:
 - A reference without an entry you looked up: that is an estimate.
 - A barcode as a number, or one not seen.
 - Questions about what is assumed (all of it eaten, cooking fat, table condiments), or what the
-  photo shows plainly.
+  photo shows plainly; asking whether it is one meal or several.
 - Made-up details: a brand, a barcode, a reference id, a hidden ingredient.
 - After a correction, only the changed food.
 - A summary number that doesn't follow from the records; kcal lines that don't add up.
