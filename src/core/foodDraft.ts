@@ -1,4 +1,5 @@
 import { BASES, GRAMS, MILLILITRES, NUTRIENTS, type Base, type Nutrient } from '../config';
+import { checkValues } from './checks';
 import { roundStored } from './decimal';
 import { formatNumber, parseNumber } from './format';
 import { cleanText, nameKey } from './text';
@@ -185,9 +186,6 @@ export function readDraft(draft: FoodDraft, others: readonly Food[]): DraftCheck
     if (x === null) errors.set(`value.${n}`, 'Not a number');
     else typed[n] = x;
   }
-  if (Object.keys(typed).length === 0 && errors.size === 0) {
-    errors.set('values', 'Enter at least one value (0 counts)');
-  }
   const per = basisSize(draft);
   if (per === undefined) errors.set('basis', 'Check the amount');
 
@@ -222,12 +220,34 @@ export function readDraft(draft: FoodDraft, others: readonly Food[]): DraftCheck
     });
   }
 
-  if (errors.size > 0 || per === undefined) return { errors, warnings };
+  if (per === undefined) return { errors, warnings };
   const per_100: Nutrients = {};
   for (const n of NUTRIENTS) {
     const x = typed[n];
     if (x !== undefined) per_100[n] = roundStored((x * 100) / per);
   }
+  // The values' checks, once every typed value is a number.
+  if (![...errors.keys()].some((k) => k.startsWith('value.'))) {
+    for (const c of checkValues(per_100, draft.isMl)) {
+      if (c.kind === 'no-kcal') errors.set('value.kcal', 'Enter the kcal (0 counts)');
+      else if (c.kind === 'mass') {
+        errors.set(
+          'values',
+          `The values weigh ${formatNumber(c.solids, 0)} g per 100 g: check for a typo`,
+        );
+      } else if (c.kind === 'kcal-vs-macros') {
+        warnings.set(
+          'value.kcal',
+          `The macros give about ${formatNumber(c.fromMacros, 0)} kcal per 100 ${baseName(draft.isMl)}: check for a typo`,
+        );
+      } else
+        warnings.set(
+          'value.salt_g',
+          `Salt over 5 g per 100: right for salt, stock, soy sauce, cured fish or ham`,
+        );
+    }
+  }
+  if (errors.size > 0) return { errors, warnings };
   const food: Food = {
     id: draft.id,
     name,
@@ -237,18 +257,4 @@ export function readDraft(draft: FoodDraft, others: readonly Food[]): DraftCheck
     ...(draft.deleted_at !== undefined && { deleted_at: draft.deleted_at }),
   };
   return { food, errors, warnings };
-}
-
-/** A hint when the kcal and the macros disagree by more than 15%: likely a typo. */
-export function macroHint(draft: FoodDraft): string {
-  const v = (n: Nutrient) => parseNumber(draft.values[n]);
-  const kcal = v('kcal');
-  const protein = v('protein_g');
-  const fat = v('fat_g');
-  const carbs = v('carbs_g');
-  if (kcal === null || protein === null || fat === null || carbs === null) return '';
-  const fromMacros = 4 * protein + 4 * carbs + 9 * fat;
-  const larger = Math.max(kcal, fromMacros);
-  if (larger < 20 || Math.abs(kcal - fromMacros) <= 0.15 * larger) return '';
-  return `The macros give about ${formatNumber(fromMacros, 0)} kcal: check for a typo.`;
 }

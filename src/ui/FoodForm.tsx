@@ -6,7 +6,6 @@ import {
   fillDraft,
   foodDraft,
   isEmptyDraft,
-  macroHint,
   newFoodDraft,
   readDraft,
   removeUnit,
@@ -201,7 +200,6 @@ function FoodForm({
   const check = readDraft(draft, foods);
   const { errors, warnings } = check;
   const base = baseName(draft.isMl);
-  const hint = macroHint(draft);
   const isDeleted = draft.deleted_at !== undefined;
   const isStored = draft.old !== undefined;
 
@@ -324,7 +322,6 @@ function FoodForm({
           ))}
         </div>
         <p class="hint">Empty means not given; type 0 for none.</p>
-        {hint && <p class="hint">{hint}</p>}
         {show('values')}
       </fieldset>
 

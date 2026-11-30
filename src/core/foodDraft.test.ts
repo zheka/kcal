@@ -4,7 +4,6 @@ import {
   fillDraft,
   foodDraft,
   isEmptyDraft,
-  macroHint,
   newFoodDraft,
   readDraft,
   removeUnit,
@@ -40,10 +39,13 @@ describe('the draft of a food', () => {
     expect(readDraft(values(per30, { kcal: '45' }), []).food!.label.per_100.kcal).toBe(150);
   });
 
-  it('needs one value at least, numbers, and an amount for the basis', () => {
+  it('needs the kcal, numbers, and an amount for the basis', () => {
     const empty = newFoodDraft('f:new', { name: 'skyr' });
     expect(readDraft(empty, []).errors).toEqual(
-      new Map([['values', 'Enter at least one value (0 counts)']]),
+      new Map([['value.kcal', 'Enter the kcal (0 counts)']]),
+    );
+    expect(readDraft(values(empty, { protein_g: '10' }), []).errors).toEqual(
+      new Map([['value.kcal', 'Enter the kcal (0 counts)']]),
     );
     expect(readDraft(values(empty, { kcal: '0' }), []).food!.label.per_100).toEqual({ kcal: 0 });
     const bad = { ...values(empty, { kcal: 'x', fat_g: '-1' }), basis: '0' };
@@ -154,12 +156,39 @@ describe('a fill from a barcode', () => {
   });
 });
 
-it('hints at a typo when the kcal and the macros disagree', () => {
-  const draft = newFoodDraft('f:new');
-  expect(
-    macroHint(values(draft, { kcal: '400', protein_g: '10', fat_g: '10', carbs_g: '60' })),
-  ).toBe('');
-  expect(
-    macroHint(values(draft, { kcal: '40', protein_g: '10', fat_g: '10', carbs_g: '60' })),
-  ).toBe('The macros give about 370 kcal: check for a typo.');
+describe('the checks of the values', () => {
+  const draft = newFoodDraft('f:new', { name: 'x' });
+  const read = (typed: Partial<FoodDraft['values']>, isMl = false) =>
+    readDraft({ ...values(draft, typed), isMl }, []);
+
+  it('warns when the kcal and the macros disagree by more than 10 % and 15 kcal; saves all the same', () => {
+    const typo = read({ kcal: '40', protein_g: '10', fat_g: '10', carbs_g: '60' });
+    expect(typo.warnings).toEqual(
+      new Map([['value.kcal', 'The macros give about 370 kcal per 100 g: check for a typo']]),
+    );
+    expect(typo.food).toBeDefined();
+    // 5 % (21 kcal) apart, 9 % (7 kcal) apart, 14 kcal (32 %) apart: all agree.
+    expect(
+      read({ kcal: '400', protein_g: '10', fat_g: '10', carbs_g: '62.25' }).warnings.size,
+    ).toBe(0);
+    expect(read({ kcal: '80', protein_g: '10', fat_g: '1', carbs_g: '6' }).warnings.size).toBe(0);
+    expect(read({ kcal: '30', protein_g: '11', fat_g: '0', carbs_g: '0' }).warnings.size).toBe(0);
+    // Fiber counts 2 kcal a gram.
+    expect(
+      read({ kcal: '220', protein_g: '10', fat_g: '0', carbs_g: '40', fiber_g: '10' }).warnings
+        .size,
+    ).toBe(0);
+  });
+
+  it('does not save values that weigh more than 110 g per 100 g', () => {
+    const heavy = read({ kcal: '900', protein_g: '50', fat_g: '62' });
+    expect(heavy.errors).toEqual(
+      new Map([['values', 'The values weigh 112 g per 100 g: check for a typo']]),
+    );
+    expect(read({ kcal: '900', protein_g: '50', fat_g: '62' }, true).errors.size).toBe(0);
+  });
+
+  it('warns about salt over 5 g per 100', () => {
+    expect([...read({ kcal: '50', salt_g: '15' }).warnings.keys()]).toEqual(['value.salt_g']);
+  });
 });
