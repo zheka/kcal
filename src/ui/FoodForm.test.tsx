@@ -36,8 +36,9 @@ const skyr: LookupResult = {
   },
 };
 
-const input = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
-const type = (label: string, value: string) => fireEvent.input(input(label), { target: { value } });
+const input = (label: string | RegExp) => screen.getByLabelText(label) as HTMLInputElement;
+const type = (label: string | RegExp, value: string) =>
+  fireEvent.input(input(label), { target: { value } });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const scan = () => click('Scan barcode');
 /** The form closed after its save: back to the screen that opened it. */
@@ -114,12 +115,12 @@ describe('a new food', () => {
     expect(input('Name').value).toBe('skyr');
   });
 
-  it('does not save without a value, or with a unit of no size', async () => {
+  it('does not save without the kcal, or with a unit of no size', async () => {
     const store = await newFood();
     type('Name', 'x');
     click('Save');
-    expect(await screen.findByText('Enter at least one value (0 counts)')).toBeTruthy();
-    type('kcal', '1');
+    expect(await screen.findByText('Enter the kcal (0 counts)')).toBeTruthy();
+    type(/^kcal/, '1');
     click('＋ Add unit');
     type('Unit name', 'cup');
     click('Save');

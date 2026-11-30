@@ -46,14 +46,15 @@ test('the manifest makes the app installable', async ({ page }) => {
   expect(icons.some((i) => i.purpose === 'maskable')).toBe(true);
 });
 
-test('a food shared as YAML opens the new food form with it, once', async ({ seeded: page }) => {
+test('a food shared as JSON opens the new food form with it, once', async ({ seeded: page }) => {
   await page.goto('#/');
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
 
-  // The share sheet's POST, as Android makes it: a navigation, with the YAML as a file.
-  const yaml = 'name: торт\nbasis: per_100g\npiece_size: 110g\ncalories_kcal: 445\nfat_g: 24.5\n';
+  // The share sheet's POST, as Android makes it: a navigation, with the JSON as a file.
+  const json =
+    '{"name_ru":"торт","source":"estimate","basis_amount":100,"basis_unit":"g","calories_kcal":445,"protein_g":3.5,"fat_g":24.5,"carbs_g":52,"units":[{"size":110}]}';
   await page.evaluate((text) => {
     const form = document.createElement('form');
     form.method = 'post';
@@ -63,12 +64,12 @@ test('a food shared as YAML opens the new food form with it, once', async ({ see
     file.type = 'file';
     file.name = 'files';
     const files = new DataTransfer();
-    files.items.add(new File([text], 'cake.yaml', { type: 'application/yaml' }));
+    files.items.add(new File([text], 'cake.json', { type: 'application/json' }));
     file.files = files.files;
     form.append(file);
     document.body.append(form);
     form.submit();
-  }, yaml);
+  }, json);
 
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue('торт');
   expect(new URL(page.url()).hash).toBe('#/new-food');
