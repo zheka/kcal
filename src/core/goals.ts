@@ -26,14 +26,14 @@ export function hasGoals(goals: Goals): boolean {
 }
 
 /**
- * A goal for the chart, numbers only (the bar's label names the nutrient), as two lines: the
- * maximum (`≤ 2000`) above, the minimum (`≥ 120`) below; `` for a bound not set.
+ * A goal for the chart, numbers only (the bar's label names the nutrient): `≥ 120`, `≤ 2000`,
+ * `150–250`; none: ``.
  */
-export function goalLines(goals: Goals, n: Nutrient): { atMost: string; atLeast: string } {
+export function goalLabel(goals: Goals, n: Nutrient): string {
   const { min, max } = goalOf(goals, n);
   const value = (v: number) => formatNutrientValue(v, n);
-  return {
-    atMost: max === undefined ? '' : `≤ ${value(max)}`,
-    atLeast: min === undefined ? '' : `≥ ${value(min)}`,
-  };
+  if (min !== undefined && max !== undefined) return `${value(min)}–${value(max)}`;
+  if (min !== undefined) return `≥ ${value(min)}`;
+  if (max !== undefined) return `≤ ${value(max)}`;
+  return '';
 }

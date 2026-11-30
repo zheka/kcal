@@ -106,10 +106,15 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
   repeats. The store takes any string.
 - **Pickers** show the base unit first, then the named units in their order.
 - **Goals in the chart:** a line at the minimum and a line at the maximum, if given. No band,
-  no red, no part that shows what remains. Under each bar, two lines of numbers without units:
-  the maximum (`≤ 2000`) above, the minimum (`≥ 120`) below, each empty if not set; so all
-  maximums are on one line and all minimums on the next. Screen readers hear the units, and
-  "no goal".
+  no red, no part that shows what remains. Under each bar, read top to bottom: the day's
+  number, its goal in one line of numbers without units (`≥ 120`, `≤ 2000`, `150–250`; empty
+  without a goal), and in the composer what this meal adds (`+ 20`). Screen readers hear the
+  units, and "no goal".
+- **Bar heights:** bars of the same unit share a scale (protein, fat, carbs); kcal, fiber,
+  salt and water have their own. A scale's full height is the largest, among its nutrients,
+  of the day's total, the largest goal × 1.15 (its line stands clear of the top) and a least
+  height (kcal 2000, protein, fat and carbs 100 g, fiber 50 g, salt 20 g, water 2000 ml). A day
+  above it grows the bar.
 - **Values not given** count as 0 in totals, as in 0.2. No marker.
 - **Fiber** is a nutrient on each screen that shows nutrients.
 - **An ingredient row in the composer:** the food's name in a frame, as the amount and unit

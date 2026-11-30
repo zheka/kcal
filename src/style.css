@@ -878,6 +878,7 @@ select.input.base {
 }
 
 .bar-goal-text {
+  /* One line in every column, empty without a goal: the + numbers below stay in one row. */
   min-height: 1lh;
   color: var(--muted);
   font-size: 0.75rem;

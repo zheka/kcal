@@ -105,7 +105,7 @@ describe('a new meal', () => {
     expect((screen.getByLabelText('Unit of egg') as HTMLSelectElement).value).toBe('u:egg:L');
     // the breakfast (246.6 kcal) taken, 2 eggs (171.6 kcal) this meal
     expect(screen.getByRole('img', { name: /^kcal/ }).getAttribute('aria-label')).toBe(
-      'kcal: 247 taken, 172 this meal, goal ≤ 2000',
+      'kcal: 247 taken, goal ≤ 2000, 172 this meal',
     );
     expect(screen.queryByText(/^This meal/)).toBeNull();
     // the food's line: the goal nutrients, as a meal row shows them (only kcal has a goal)
@@ -146,7 +146,7 @@ describe('a stored meal', () => {
     await compose('/meal/m%3Aold');
     await waitFor(() =>
       expect(screen.getByRole('img', { name: /^kcal/ }).getAttribute('aria-label')).toBe(
-        'kcal: 0 taken, 125 this meal, goal ≤ 2000',
+        'kcal: 0 taken, goal ≤ 2000, 125 this meal',
       ),
     );
   });

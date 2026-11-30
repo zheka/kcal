@@ -1,6 +1,6 @@
 import { NUTRIENT_LABEL, NUTRIENT_UNIT, NUTRIENTS, type Nutrient } from '../config';
 import { formatNutrientValue } from '../core/format';
-import { goalLines, goalOf } from '../core/goals';
+import { goalLabel, goalOf } from '../core/goals';
 import { addTotals, type Totals } from '../core/nutrition';
 import type { Goals } from '../core/types';
 
@@ -56,21 +56,31 @@ export function scaleOf(n: Nutrient): string {
 }
 
 /**
- * The least full height of a scale: fiber's bar shows 60 g and salt's 20 g until a goal or the
- * day goes higher, so a usual day fills part of the bar, not all.
+ * The least full height of each nutrient's bar, without a goal: a usual day fills part of it.
  */
-const LEAST_SCALE: Readonly<Record<string, number>> = { fiber: 60, salt: 20 };
+const LEAST_HEIGHT: Readonly<Record<Nutrient, number>> = {
+  kcal: 2000,
+  protein_g: 100,
+  fat_g: 100,
+  carbs_g: 100,
+  fiber_g: 50,
+  salt_g: 20,
+  water_ml: 2000,
+};
+
+/** Room above the largest goal, so its line stands clear of the bar's top. */
+const GOAL_ROOM = 1.15;
 
 /**
- * The full height of the bars of each scale: the largest goal or total among its nutrients, at
- * least its least height.
+ * The full height of the bars of each scale: the largest, among its nutrients, of the day's
+ * total, the largest goal × 1.15 and the least height. A day above it grows the bar to fit.
  */
 export function chartScales(goals: Goals, total: Totals): Map<string, number> {
-  const scales = new Map<string, number>(Object.entries(LEAST_SCALE));
+  const scales = new Map<string, number>();
   for (const n of NUTRIENTS) {
     const scale = scaleOf(n);
     const { min, max } = goalOf(goals, n);
-    const highest = Math.max(min ?? 0, max ?? 0, total[n]);
+    const highest = Math.max(total[n], GOAL_ROOM * Math.max(min ?? 0, max ?? 0), LEAST_HEIGHT[n]);
     scales.set(scale, Math.max(scales.get(scale) ?? 0, highest));
   }
   return scales;
@@ -98,12 +108,11 @@ function Bar({
   const pct = (v: number) => (scale > 0 ? `${(100 * v) / scale}%` : '0%');
   const unit = nutrient === 'kcal' ? '' : ` ${NUTRIENT_UNIT[nutrient]}`;
   const value = (v: number) => formatNutrientValue(v, nutrient);
-  const goal = goalLines(goals, nutrient);
-  const bounds = [goal.atLeast, goal.atMost].filter(Boolean).map((b) => `${b}${unit}`);
+  const goal = goalLabel(goals, nutrient);
   const label =
     `${NUTRIENT_LABEL[nutrient]}: ${value(taken)}${unit} taken` +
-    (meal === undefined ? '' : `, ${value(mealValue)}${unit} this meal`) +
-    (bounds.length === 0 ? ', no goal' : `, goal ${bounds.join(' and ')}`);
+    (goal ? `, goal ${goal}${unit}` : ', no goal') +
+    (meal === undefined ? '' : `, ${value(mealValue)}${unit} this meal`);
   const classes = [
     'bar-column',
     `nutrient-${nutrient}`,
@@ -124,10 +133,9 @@ function Bar({
       <span class={['bar-numbers', takenState(taken, nutrient, min, max)].join(' ')}>
         {value(taken)}
       </span>
+      {/* Read top to bottom: taken, of the goal, and what this meal adds; one line each. */}
+      <span class="bar-goal-text">{goal}</span>
       {meal !== undefined && <span class="bar-meal-value">+ {value(mealValue)}</span>}
-      {/* Two lines in every column: all maximums on one line, all minimums on the next. */}
-      <span class="bar-goal-text">{goal.atMost}</span>
-      <span class="bar-goal-text">{goal.atLeast}</span>
     </div>
   );
 }
