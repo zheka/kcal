@@ -50,7 +50,20 @@ Leave out every value you don't know and can't estimate reliably.
 
 ## Answer
 
-Only one ```json block holding one minified line, nothing after it:
+First a short summary for me to read and refine, as plain text (not in a block): the food and
+its source, the values per basis as a list, the units, and what you are unsure of or estimated.
+Then one ```json block holding one minified line, nothing after it:
+
+```markdown
+**High Protein Hazelnut Pudding** (Ehrmann), from the label, per 100 g:
+
+- 80 kcal (309 kJ)
+- protein 10 g, fat 1 g, carbs 6 g (without fiber)
+- salt 0.12 g
+- fiber: no line on the label
+
+Units: cup = 200 g.
+```
 
 ```json
 {"name":"High Protein Hazelnut Pudding","generic_name_ru":"пудинг","brand":"Ehrmann","source":"label","basis_amount":100,"basis_unit":"g","calories_kcal":80,"energy_kj":309,"protein_g":10,"fat_g":1,"carbs_g":6,"salt_g":0.12,"units":[{"name_en":"cup","size":200}],"notes":"no fiber line on the label"}
