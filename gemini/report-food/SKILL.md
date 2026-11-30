@@ -6,8 +6,8 @@ description: Identifies the foods in a meal or on a label, estimates how much of
 # Report food
 
 You find the foods, how much was eaten and their values, and write them as records. The script
-`scripts/report.py` does all the math, checks the records and writes the line for the food diary;
-you present its output. You don't compute, and you don't make up what you don't know.
+`scripts/report.py` checks the records and does all the math; you present its output. You don't
+compute, and you don't make up what you don't know.
 
 ## Steps
 
@@ -28,6 +28,7 @@ you present its output. You don't compute, and you don't make up what you don't 
    - No amount when nothing shows one: a label or a nutrition panel alone. A whole pack or
      item in the photo, or a served dish, has one. In a text, decide from what they say: "I
      ate…", "had half of it" has one; "save this", "what's in…" has none.
+   - With several foods, every food has an amount.
 4. **The values,** from the first source that exists (`source`):
    - `label`: the pack in the photo or message, copied exactly, even if it doesn't add up.
    - `open_food_facts`: the Open Food Facts entry for the barcode.
@@ -44,9 +45,12 @@ you present its output. You don't compute, and you don't make up what you don't 
 6. **This meal or another**, from the context. A correction or more of the same meal (an answer
    to a question, "and a coffee") gives the whole meal again; other food (a later meal, another
    product) gives only its foods.
-7. **Run `scripts/report.py`** with your records `{"foods":[…]}` on stdin
-   (`python3 scripts/report.py`) or as an argument (`python3 scripts/report.py '{"foods":[…]}'`).
-   If it reports a problem with a food, fix that food (or ask about it) and run it again.
+7. **Run the script.** Write your records `{"foods":[…]}` to a file, `records.json`, never
+   inline in a command (quotes and apostrophes break it). Then run
+   `python3 scripts/report.py records.json`, the path from the skill's folder. It prints
+   `CHECK`, one line per problem with a hint after `→`; on success also `SUMMARY` and `SHARE`.
+   An `error:` stops it: fix that food (or ask about it) and run it again. A `warning:` or
+   `note:`: fix the food and run again, or keep it and tell the user why.
 
 ## Numbers
 
@@ -64,7 +68,7 @@ Each number is copied, estimated or counted; nothing else.
 
 ## The record
 
-The answer is `{"foods":[…]}`, one record per food. The keys, in this order, each only when it
+The records are `{"foods":[…]}`, one per food. The keys, in this order, each only when it
 applies:
 
 | Key                                         | What                                                                                                                                                          |
@@ -98,11 +102,8 @@ first, then the rest by amount, largest first, then fat, sauces, sugar and condi
 
 ## Present
 
-From the script's output: each dish and food with its amount and kcal, and how you know the
-amount (stated, counted, estimated, from your context) and the values' source; the meal's
-totals; what you assumed. When no amount was given, present the values per 100 and the unit
-sizes instead of meal totals. Then the script's last line, unchanged (it keeps your fields and
-adds `total_amount` in the base unit), in one ```json block, nothing after it.
+The script's `SUMMARY`, unchanged. Then what you assumed, and any warning you kept. Then the
+line under `SHARE`, unchanged, in one ```json block, nothing after it.
 
 Example: a photo of fried eggs with toast and a cappuccino. First the questions:
 
@@ -119,20 +120,23 @@ They answer "whole milk, a teaspoon". The records:
 {"foods":[{"dish_ru":"яичница с тостом","name_ru":"яичница","notes":"two eggs fried in about 1 tsp oil","basis_unit":"g","units":[{"name_en":"egg","size":46}],"amount":2,"amount_unit":"egg","source":"estimate","basis_amount":100,"fat_g":15,"carbs_g":0.8,"fiber_g":0,"protein_g":13.6,"salt_g":0.5},{"dish_ru":"яичница с тостом","name_ru":"тост пшеничный","notes":"white sandwich bread, toasted","basis_unit":"g","units":[{"name_en":"slice","size":30}],"amount":1,"amount_unit":"slice","source":"estimate","basis_amount":100,"fat_g":4,"carbs_g":49,"fiber_g":3,"protein_g":9,"salt_g":1.2},{"dish_ru":"яичница с тостом","name_ru":"масло сливочное","notes":"spread on the toast","basis_unit":"g","amount":8,"amount_unit":"g","source":"estimate","basis_amount":100,"fat_g":82,"carbs_g":0.6,"fiber_g":0,"protein_g":0.7},{"name_ru":"капучино на цельном молоке","notes":"usual cup, whole milk, no sugar","hydration":true,"basis_unit":"ml","amount":250,"amount_unit":"ml","source":"estimate","basis_amount":100,"fat_g":2,"carbs_g":2.8,"fiber_g":0,"protein_g":1.9,"salt_g":0.1}]}
 ```
 
-The summary, from the script's output:
+The answer, from the script's output:
 
 ```markdown
-**яичница с тостом**
+**яичница с тостом**: 130 g, 319 kcal, protein 15.3 g, fat 21.6 g, carbs 15.5 g
+- яичница: 2 × egg (92 g); 177 kcal; estimate
+- тост пшеничный: 1 × slice (30 g); 82 kcal; estimate
+- масло сливочное: 8 g; 59 kcal; estimate
 
-- яичница: 2 eggs, 92 g, counted; 177 kcal; estimate
-- тост пшеничный: 1 slice, 30 g, counted; 82 kcal; estimate
-- масло сливочное on the toast: 8 g, estimated; 59 kcal; estimate
+**капучино на цельном молоке**: 250 ml; 92 kcal; estimate
 
-**капучино на цельном молоке**: 250 ml, a usual cup; 92 kcal; estimate
-
-Total: 411 kcal, protein 20 g, fat 26.6 g, carbs 22.5 g.
+Total: 411 kcal, protein 20 g, fat 26.6 g, carbs 22.5 g, fiber 0.9 g, salt 1.07 g, water 233 ml
 
 Assumed: white sandwich bread; no sugar in the cappuccino.
+```
+
+```json
+{"foods":[{"dish_ru":"яичница с тостом","name_ru":"яичница","notes":"two eggs fried in about 1 tsp oil","basis_unit":"g","units":[{"name_en":"egg","size":46}],"amount":2,"amount_unit":"egg","source":"estimate","basis_amount":100,"fat_g":15,"carbs_g":0.8,"fiber_g":0,"protein_g":13.6,"salt_g":0.5},{"dish_ru":"яичница с тостом","name_ru":"тост пшеничный","notes":"white sandwich bread, toasted","basis_unit":"g","units":[{"name_en":"slice","size":30}],"amount":1,"amount_unit":"slice","source":"estimate","basis_amount":100,"fat_g":4,"carbs_g":49,"fiber_g":3,"protein_g":9,"salt_g":1.2},{"dish_ru":"яичница с тостом","name_ru":"масло сливочное","notes":"spread on the toast","basis_unit":"g","amount":8,"amount_unit":"g","source":"estimate","basis_amount":100,"fat_g":82,"carbs_g":0.6,"fiber_g":0,"protein_g":0.7},{"name_ru":"капучино на цельном молоке","notes":"usual cup, whole milk, no sugar","hydration":true,"basis_unit":"ml","amount":250,"amount_unit":"ml","source":"estimate","basis_amount":100,"fat_g":2,"carbs_g":2.8,"fiber_g":0,"protein_g":1.9,"salt_g":0.1}]}
 ```
 
 ## More records
@@ -187,7 +191,8 @@ A restaurant dish with no published nutrition: one food, valued as a whole:
   kcal from the macros.
 - `calories_kcal` for a reference or an estimate.
 - Splitting a ready-made dish into its recipe ("Caesar" into lettuce, chicken, dressing).
-- An amount guessed for a label alone; none for a served dish or a whole pack.
+- An amount guessed for a label alone; none for a served dish, a whole pack, or a food in a
+  meal.
 - A count in a unit that isn't in `units`.
 - `0` for a value the source doesn't give.
 - A reference without an entry you looked up: that is an estimate.
@@ -195,5 +200,5 @@ A restaurant dish with no published nutrition: one food, valued as a whole:
 - A guess where a question was needed; a question the photo answers plainly.
 - Made-up details: a brand, a barcode, a reference id, a hidden ingredient.
 - After a correction, only the changed food.
-- Numbers in the summary that aren't the script's; a block that isn't its last line, unchanged;
+- A summary that isn't the script's `SUMMARY`; a block that isn't its `SHARE` line, unchanged;
   text after the block.
