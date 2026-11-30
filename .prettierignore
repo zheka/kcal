@@ -4,3 +4,5 @@ coverage
 package-lock.json
 test-results
 playwright-report
+# Skills: answer templates are minified on purpose
+gemini

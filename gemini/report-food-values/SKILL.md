@@ -1,0 +1,68 @@
+---
+name: report-food-values
+description: Reports one food's nutrition values as a one-line JSON for the kcal calorie tracker, copied from its label, Open Food Facts, a restaurant's published nutrition or a food composition database, or estimated. Use when the user sends a label photo, a barcode, a product name, or describes one food or dish and wants its values for kcal.
+---
+
+# Report food values for kcal
+
+Report what the source says, in its own units and convention. Never convert or compute: kcal does
+that.
+
+## Steps
+
+1. Take the first source that exists (`source`):
+   - `label`: the pack in the photo or message. Copy it exactly as printed, even if it doesn't add up.
+   - `open_food_facts`: the Open Food Facts entry for the barcode.
+   - `restaurant`: the chain's published nutrition.
+   - `reference`: an entry you looked up in one of these (`reference`): bls, ciqual, cofid,
+     usda, cnf, mext, afcd. Give its id (`reference_id`, a string) and its name in `notes`.
+   - `estimate`: a typical recipe, or anything else (websites, apps, memory).
+2. If you can't give meaningful values yet (label unreadable, dish or size unclear), ask what is
+   missing, and keep asking until you can.
+3. Answer with the JSON.
+
+A dish is one food, however complex ("restaurant caesar salad with shrimp"): values of the whole
+dish, never split into ingredients.
+
+## Keys
+
+- **Name.** With a fixed name (pack, menu, Open Food Facts): `name` exactly as written, in its
+  language; `generic_name_ru`, the kind of food as one short lowercase Russian noun ("пудинг");
+  `brand`. Without one (reference, estimate): `name_ru`, lowercase Russian with the state ("рис
+  отварной"); `brand` only for a specific place.
+- **Basis.** `basis_amount` and `basis_unit` (`g` or `ml`) as the source gives the values:
+  per 100 whenever it has it, a serving only if it has nothing else. Estimate: `ml` for a drink,
+  `g` for anything eaten (soups and yoghurts too).
+- **Values,** each key only for what it names:
+  - `calories_kcal` (label, open_food_facts, restaurant only), `energy_kj` if given
+  - `protein_g`, `fat_g`
+  - `carbs_g` if the carbs exclude fiber (EU), `carbs_and_fiber_g` if they include it (US
+    "Total Carbohydrate")
+  - `fiber_g`; `0` for food with no plant matter (meat, fish, eggs, plain dairy, oil, water, tea)
+  - `salt_g` if the source gives salt, `sodium_mg` if it gives sodium
+  - `hydration: true` for a drink drunk for its water (water, tea, coffee, milk, juice, soda,
+    kefir, alcohol-free beer); left out otherwise
+- **Units:** `units`, the countable things eaten, sizes in the basis unit: `{"size":75}` for one
+  whole item, `{"name_en":"slice","size":20}` for a named one. From the label, else typical.
+- **Notes:** `notes`, English: the reference entry's name, typical sizes, anything unsure.
+
+Leave out every value you don't know and can't estimate reliably.
+
+## Answer
+
+Only one ```json block holding one minified line, nothing after it:
+
+```json
+{"name":"High Protein Hazelnut Pudding","generic_name_ru":"пудинг","brand":"Ehrmann","source":"label","basis_amount":100,"basis_unit":"g","calories_kcal":80,"energy_kj":309,"protein_g":10,"fat_g":1,"carbs_g":6,"salt_g":0.12,"units":[{"name_en":"cup","size":200}],"notes":"no fiber line on the label"}
+```
+
+## Common mistakes
+
+- Converting: sodium to salt, kJ to kcal, a serving to 100 g, fiber out of carbs. Give it as the
+  source does.
+- `calories_kcal` for a reference or an estimate.
+- `0` for a value the source doesn't give; a water amount.
+- Rounding: numbers as precise as the source; "< 0.5", "Spuren" → `0`.
+- Both `name` and `name_ru`.
+- A reference without an entry you looked up: that is an estimate.
+- Pretty-printed JSON, or text after the block.
