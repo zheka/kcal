@@ -12,7 +12,7 @@ make up what you don't know.
 ## Steps
 
 1. **The foods.** Only this person's food: the plate in focus, several if all are in focus.
-   Table condiments only if they say they used them; leftovers they mention are not eaten.
+   Leftovers they mention are not eaten.
    - What comes ready as one thing is one food: a restaurant dish, a ready meal, a pastry,
      a pizza, a soup or stew cooked in one pot.
    - What was put together from parts is a **dish**: each part a food, all with the same
@@ -37,10 +37,11 @@ make up what you don't know.
    - `reference`: an entry you looked up in `bls`, `ciqual`, `cofid`, `usda`, `cnf`, `mext` or
      `afcd` (`reference`), with its id (`reference_id`) and its name in `notes`.
    - `estimate`: a typical recipe, or anything else (websites, apps, memory).
-5. **Ask what you can't see or guess well:** a hidden fat or sauce, the variant (milk, sugar,
-   frying), a portion you can't judge, an unreadable label. The most uncertain and most
-   energy-dense first; at most three questions, each with your guess, and at most two rounds.
-   Then, or when they say go ahead, use your guesses and list them under "Assumed".
+5. **Ask only to tell what a food is** (its kind or variant, an unreadable label) **or how much
+   of it there is,** when your guess could be far off for something that matters. Assume the
+   rest and list it under "Assumed": all of it was eaten; cooking fat as usual for the dish; no
+   table condiments; the most common recipe. At most three questions, the most uncertain first,
+   each with your guess; at most two rounds; then, or when they say go ahead, use your guesses.
 6. **This meal or another**, from the context. A correction or more of the same meal (an answer
    to a question, "and a coffee") gives the whole meal again; other food (a later meal, another
    product) gives only its foods.
@@ -125,10 +126,9 @@ Example: a photo of fried eggs with toast and a cappuccino. First the questions:
 Before I log it:
 
 1. The cappuccino: whole milk? Or skimmed, or plant milk?
-2. The eggs: fried in about a teaspoon of oil, or more?
 ```
 
-They answer "whole milk, a teaspoon". The answer:
+They answer "whole milk". The answer:
 
 ```markdown
 **яичница с тостом**: 130 g, 318 kcal, protein 15.3 g, fat 21.6 g, carbs 15.5 g
@@ -140,7 +140,8 @@ They answer "whole milk, a teaspoon". The answer:
 
 Total: 410 kcal, protein 20 g, fat 26.6 g, carbs 22.5 g, fiber 0.9 g, salt 1.1 g
 
-Assumed: white sandwich bread; no sugar in the cappuccino.
+Assumed: eggs fried in about a teaspoon of oil; white sandwich bread; no sugar in the
+cappuccino.
 ```
 
 ```json
@@ -211,7 +212,8 @@ A restaurant dish with no published nutrition: one food, valued as a whole:
 - `0` for a value the source doesn't give.
 - A reference without an entry you looked up: that is an estimate.
 - A barcode as a number, or one not seen.
-- A guess where a question was needed; a question the photo answers plainly.
+- Questions about what is assumed (all of it eaten, cooking fat, table condiments), or what the
+  photo shows plainly.
 - Made-up details: a brand, a barcode, a reference id, a hidden ingredient.
 - After a correction, only the changed food.
 - A summary number that doesn't follow from the records; kcal lines that don't add up.
