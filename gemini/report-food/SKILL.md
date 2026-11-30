@@ -25,7 +25,8 @@ compute, and you don't make up what you don't know.
    - Countable things are counted (eggs, slices, dumplings, a can): the count, in a unit from
      `units`.
    - Anything else estimated from the plate, the cutlery and typical portions, in `g` or `ml`.
-   - No amount when nothing shows one: a label or a nutrition panel alone. A whole pack or
+   - No amount when nothing shows one: a label or a nutrition panel alone (next to a meal, it
+     is a food of the meal). A whole pack or
      item in the photo, or a served dish, has one. In a text, decide from what they say: "I
      ate…", "had half of it" has one; "save this", "what's in…" has none.
    - With several foods, every food has an amount.
@@ -36,21 +37,20 @@ compute, and you don't make up what you don't know.
    - `reference`: an entry you looked up in `bls`, `ciqual`, `cofid`, `usda`, `cnf`, `mext` or
      `afcd` (`reference`), with its id (`reference_id`) and its name in `notes`.
    - `estimate`: a typical recipe, or anything else (websites, apps, memory).
-5. **Ask until you know enough.** Before answering, ask about anything the photo or text
-   doesn't settle that would change the meal by more than about 50 kcal: what a food is, its
-   variant (fat %, sugar, the milk), a sauce or cooking fat you can't see, how much of something
-   you can't estimate, an unreadable label. At most three short questions at a time, each with
-   your likely guess so that "yes" is enough, and no JSON yet. Ask again until nothing that big
-   is unclear. Smaller doubts: take the typical case and list it under "Assumed".
+5. **Ask what you can't see or guess well:** a hidden fat or sauce, the variant (milk, sugar,
+   frying), a portion you can't judge, an unreadable label. The most uncertain and most
+   energy-dense first; at most three questions, each with your guess, and at most two rounds.
+   Then, or when they say go ahead, use your guesses and list them under "Assumed".
 6. **This meal or another**, from the context. A correction or more of the same meal (an answer
    to a question, "and a coffee") gives the whole meal again; other food (a later meal, another
    product) gives only its foods.
-7. **Run the script.** Write your records `{"foods":[…]}` to a file, `records.json`, never
-   inline in a command (quotes and apostrophes break it). Then run
-   `python3 scripts/report.py records.json`, the path from the skill's folder. It prints
-   `CHECK`, one line per problem with a hint after `→`; on success also `SUMMARY` and `SHARE`.
-   An `error:` stops it: fix that food (or ask about it) and run it again. A `warning:` or
-   `note:`: fix the food and run again, or keep it and tell the user why.
+7. **Run the script** with your records `{"foods":[…]}` on stdin, never as an argument (quotes
+   break it): in a shell, `python3 scripts/report.py <<'EOF'`, the records, then `EOF`; from
+   Python, `subprocess.run(["python3", "scripts/report.py"], input=records, text=True,
+   capture_output=True)`. The path is from the skill's folder. It prints `CHECK`, one line per
+   problem with a hint after `→`; on success also `SUMMARY` and `SHARE`. An `error:` stops it:
+   fix that food (or ask about it) and run it again. A `warning:` or `note:`: fix the food and
+   run again, or keep it and tell the user why.
 
 ## Numbers
 
@@ -60,7 +60,8 @@ Each number is copied, estimated or counted; nothing else.
   amounts and sizes the user states or the pack prints; the barcode; the % vol on a bottle.
 - **Counted:** how many items were eaten.
 - **Estimated, only where nobody gave the number:** the values of a `source: estimate` food;
-  an amount from the photo and typical portions; unit sizes not printed; a typical % vol.
+  an amount from the photo and typical portions; unit sizes not printed; the weight of a serving
+  the source gives values for but doesn't weigh; a typical % vol.
 - **No arithmetic at all,** not even count × size or ml to g. A script does the math after
   you: converting, scaling, totals, kcal.
 - **Never made up:** a value you neither found nor can estimate (leave it out), a brand, a
@@ -83,7 +84,7 @@ applies:
 | `units` | Countable things, each with a singular `name_en` and its size in `basis_unit`: `{"name_en":"slice","size":20}`. A size printed in the other unit keeps it: `{"name_en":"bottle","size":250,"size_unit":"ml"}`. From the label, else typical. |
 | `amount`, `amount_unit` | How much was eaten, as counted or estimated: `2` `egg` (a unit's `name_en`), `250` `ml`, `180` `g`. Left out when nothing shows how much (step 3). |
 | `source`, `reference`, `reference_id`       | Where the values come from (step 4).                                                                                                                          |
-| `basis_amount`                              | What the values are for: per 100 whenever the source has it, a serving only if it has nothing else.                                                           |
+| `basis_amount` | What the values are for: per 100 whenever the source has it, a serving only if it has nothing else. A serving without a weight: its estimated weight, said in `notes`. |
 | `energy_kj`, `calories_kcal`                | As given; only from `label`, `open_food_facts`, `restaurant`.                                                                                                 |
 | `fat_g`                                     |                                                                                                                                                               |
 | `carbs_g` or `carbs_and_fiber_g`            | `carbs_g` if the carbs exclude fiber (EU); `carbs_and_fiber_g` if they include it (US "Total Carbohydrate").                                                  |
@@ -120,17 +121,37 @@ They answer "whole milk, a teaspoon". The records:
 {"foods":[{"dish_ru":"яичница с тостом","name_ru":"яичница","notes":"two eggs fried in about 1 tsp oil","basis_unit":"g","units":[{"name_en":"egg","size":46}],"amount":2,"amount_unit":"egg","source":"estimate","basis_amount":100,"fat_g":15,"carbs_g":0.8,"fiber_g":0,"protein_g":13.6,"salt_g":0.5},{"dish_ru":"яичница с тостом","name_ru":"тост пшеничный","notes":"white sandwich bread, toasted","basis_unit":"g","units":[{"name_en":"slice","size":30}],"amount":1,"amount_unit":"slice","source":"estimate","basis_amount":100,"fat_g":4,"carbs_g":49,"fiber_g":3,"protein_g":9,"salt_g":1.2},{"dish_ru":"яичница с тостом","name_ru":"масло сливочное","notes":"spread on the toast","basis_unit":"g","amount":8,"amount_unit":"g","source":"estimate","basis_amount":100,"fat_g":82,"carbs_g":0.6,"fiber_g":0,"protein_g":0.7},{"name_ru":"капучино на цельном молоке","notes":"usual cup, whole milk, no sugar","hydration":true,"basis_unit":"ml","amount":250,"amount_unit":"ml","source":"estimate","basis_amount":100,"fat_g":2,"carbs_g":2.8,"fiber_g":0,"protein_g":1.9,"salt_g":0.1}]}
 ```
 
-The answer, from the script's output:
+The script's output:
 
-```markdown
-**яичница с тостом**: 130 g, 319 kcal, protein 15.3 g, fat 21.6 g, carbs 15.5 g
+```text
+CHECK
+none
+
+SUMMARY
+**яичница с тостом**: 130 g, 318 kcal, protein 15.3 g, fat 21.6 g, carbs 15.5 g
 - яичница: 2 × egg (92 g); 177 kcal; estimate
 - тост пшеничный: 1 × slice (30 g); 82 kcal; estimate
 - масло сливочное: 8 g; 59 kcal; estimate
 
 **капучино на цельном молоке**: 250 ml; 92 kcal; estimate
 
-Total: 411 kcal, protein 20 g, fat 26.6 g, carbs 22.5 g, fiber 0.9 g, salt 1.07 g, water 233 ml
+Total: 410 kcal, protein 20 g, fat 26.6 g, carbs 22.5 g, fiber 0.9 g, salt 1.07 g, water 233 ml
+
+SHARE
+{"foods":[…the records, one line…]}
+```
+
+The answer:
+
+```markdown
+**яичница с тостом**: 130 g, 318 kcal, protein 15.3 g, fat 21.6 g, carbs 15.5 g
+- яичница: 2 × egg (92 g); 177 kcal; estimate
+- тост пшеничный: 1 × slice (30 g); 82 kcal; estimate
+- масло сливочное: 8 g; 59 kcal; estimate
+
+**капучино на цельном молоке**: 250 ml; 92 kcal; estimate
+
+Total: 410 kcal, protein 20 g, fat 26.6 g, carbs 22.5 g, fiber 0.9 g, salt 1.07 g, water 233 ml
 
 Assumed: white sandwich bread; no sugar in the cappuccino.
 ```
@@ -147,10 +168,10 @@ A photo of the label alone: no amount.
 {"foods":[{"name":"High Protein Hazelnut Pudding","generic_name_ru":"пудинг","brand":"Ehrmann","barcode":"4002971244403","notes":"no fiber line on the label","basis_unit":"g","units":[{"name_en":"cup","size":200}],"source":"label","basis_amount":100,"energy_kj":309,"calories_kcal":80,"fat_g":1,"carbs_g":6,"protein_g":10,"salt_g":0.12}]}
 ```
 
-"Drank a can of this" with a photo of the can:
+"Drank a can of this" with a photo of the barcode only, from Open Food Facts:
 
 ```json
-{"foods":[{"name":"Coca-Cola Original Taste","generic_name_ru":"кола","brand":"Coca-Cola","barcode":"5449000214911","notes":"no fiber line on the label","hydration":true,"basis_unit":"ml","units":[{"name_en":"can","size":330}],"amount":1,"amount_unit":"can","source":"label","basis_amount":100,"energy_kj":180,"calories_kcal":42,"fat_g":0,"carbs_g":10.6,"protein_g":0,"salt_g":0}]}
+{"foods":[{"name":"Coca-Cola Original Taste","generic_name_ru":"кола","brand":"Coca-Cola","barcode":"5449000214911","notes":"no fiber in the entry","hydration":true,"basis_unit":"ml","units":[{"name_en":"can","size":330}],"amount":1,"amount_unit":"can","source":"open_food_facts","basis_amount":100,"energy_kj":180,"calories_kcal":42,"fat_g":0,"carbs_g":10.6,"protein_g":0,"salt_g":0}]}
 ```
 
 "Ate 3 of these", a US label per serving only:
@@ -175,6 +196,12 @@ A beer in a pub, no label:
 
 ```json
 {"foods":[{"name_ru":"пиво светлое","notes":"draught lager, a 0.5 l glass, about 5 % vol","basis_unit":"ml","units":[{"name_en":"glass","size":500}],"amount":1,"amount_unit":"glass","source":"estimate","basis_amount":100,"fat_g":0,"carbs_g":3.6,"fiber_g":0,"protein_g":0.5,"alcohol_vol":5}]}
+```
+
+A chain's burger, its published values per burger, no weight given:
+
+```json
+{"foods":[{"name":"Classic Burger","generic_name_ru":"бургер","brand":"Burger Place","notes":"chain's nutrition per burger; weight not published, about 200 g estimated","basis_unit":"g","units":[{"name_en":"burger","size":200}],"amount":1,"amount_unit":"burger","source":"restaurant","basis_amount":200,"calories_kcal":520,"fat_g":27,"carbs_g":43,"fiber_g":3,"protein_g":26,"salt_g":2.3}]}
 ```
 
 A restaurant dish with no published nutrition: one food, valued as a whole:

@@ -450,7 +450,12 @@ def format_nutrients(values: dict[str, float | None], keys: tuple[str, ...] | No
 
 
 def sum_portions(items: list[dict[str, Any]]) -> dict[str, float | None]:
-    return {key: sum(res["portion"].get(key) or 0.0 for res in items) for key, _, _ in TOTAL_NUTRIENTS}
+    """Totals of the portions; kcal as the sum of each food's kcal as shown, so the lines add up."""
+    totals: dict[str, float | None] = {
+        key: sum(res["portion"].get(key) or 0.0 for res in items) for key, _, _ in TOTAL_NUTRIENTS
+    }
+    totals["kcal"] = sum(round_stored(res["portion"].get("kcal") or 0.0, 0) for res in items)
+    return totals
 
 
 def dish_amount_label(items: list[dict[str, Any]]) -> str:
