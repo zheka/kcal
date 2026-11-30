@@ -9,7 +9,7 @@ import { formatNumber } from './format';
  *     basis: per_100g          # per_100ml, per_30g, per_100g_cooked…
  *     piece_size: 110g         # optional: a unit with no name
  *     calories_kcal: 445
- *     protein_g: 3.5           # and fat_g, carbs_g, fiber_g, water_ml
+ *     protein_g: 3.5           # and fat_g, carbs_g, fiber_g, salt_g, water_ml
  *     notes: …                 # any other key is ignored
  *
  * It opens as a new food's draft: nothing is stored until Save, and the form checks the values.
@@ -22,6 +22,7 @@ const KEYS: Readonly<Record<Nutrient, string>> = {
   fat_g: 'fat_g',
   carbs_g: 'carbs_g',
   fiber_g: 'fiber_g',
+  salt_g: 'salt_g',
   water_ml: 'water_ml',
 };
 

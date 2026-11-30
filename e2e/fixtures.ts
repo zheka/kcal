@@ -43,7 +43,7 @@ export function sampleData(now: Date): {
         { kcal: 89, protein_g: 1.1, fat_g: 0.3, carbs_g: 23, fiber_g: 2.6 },
         [unit('u-banana', 'piece', 120), { ...unit('u-half', 'half', 60), deleted_at: at(6, 0) }],
       ),
-      food('chicken', 'chicken breast', { kcal: 110, protein_g: 23, fat_g: 1.5 }),
+      food('chicken', 'chicken breast', { kcal: 110, protein_g: 23, fat_g: 1.5, salt_g: 0.2 }),
       food(
         'coffee',
         'coffee',
@@ -69,7 +69,15 @@ export function sampleData(now: Date): {
       food(
         'oats',
         'oats with honey',
-        { kcal: 114, protein_g: 5.2, fat_g: 2.5, carbs_g: 17.6, fiber_g: 2, water_ml: 70 },
+        {
+          kcal: 114,
+          protein_g: 5.2,
+          fat_g: 2.5,
+          carbs_g: 17.6,
+          fiber_g: 2,
+          salt_g: 0.1,
+          water_ml: 70,
+        },
         [unit('u-bowl', 'bowl', 320)],
       ),
       food('oil', 'olive oil', { kcal: 884, fat_g: 100 }, [unit('u-tbsp', 'tbsp', 13)]),
@@ -80,7 +88,13 @@ export function sampleData(now: Date): {
         carbs_g: 28,
         fiber_g: 0.4,
       }),
-      food('skyr', 'skyr natural', { kcal: 63, protein_g: 11, fat_g: 0.2, carbs_g: 4 }),
+      food('skyr', 'skyr natural', {
+        kcal: 63,
+        protein_g: 11,
+        fat_g: 0.2,
+        carbs_g: 4,
+        salt_g: 0.1,
+      }),
       food('water', 'water', { water_ml: 100 }, [], true),
     ],
     meals: [
@@ -93,7 +107,7 @@ export function sampleData(now: Date): {
     ],
     goals: {
       at_least: { protein_g: 150, fiber_g: 30, water_ml: 2000 },
-      at_most: { kcal: 2000 },
+      at_most: { kcal: 2000, salt_g: 5 },
     },
     preferences: {
       quick_buttons: [

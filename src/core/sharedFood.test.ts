@@ -16,6 +16,7 @@ protein_g: 3.2
 fat_g: 2.5
 carbs_g: 4.8
 fiber_g: 1.1
+salt_g: 0.6
 water_ml: 88
 notes: Среднее для домашнего борща с мясом и классической зажаркой.
 `;
@@ -46,6 +47,7 @@ describe('a shared food', () => {
           fat_g: '2.5',
           carbs_g: '4.8',
           fiber_g: '1.1',
+          salt_g: '0.6',
           water_ml: '88',
         },
         units: [],

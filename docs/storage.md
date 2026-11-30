@@ -45,6 +45,7 @@ Nutrients:                 # omitted is "nothing here", 0 is a value
   fat_g?: number
   carbs_g?: number
   fiber_g?: number
+  salt_g?: number
   water_ml?: number
 
 NutritionLabel:
@@ -179,7 +180,7 @@ meals of a query. Thus, each reference in it resolves.
 
 ## Start and failures
 
-**The format version** is semver: `kcal 0.3.0`. The backup has it. The IndexedDB version is
+**The format version** is semver: `kcal 0.3.1`. The backup has it. The IndexedDB version is
 major × 1 000 000 + minor × 1 000 + patch (`0.3.0`: 3000), so each format change makes it
 higher. **Compatible** is the same major, or while `0.x`, the same minor. A new optional field
 (a new nutrient) is a patch; a change that older data does not fit is a new minor.

@@ -162,7 +162,7 @@ function MealComposer({
   const errors = submitted ? check.errors : new Map<string, string>();
   const others = snapshot.meals.filter((m) => m.id !== draft.id);
   const meal = ingredientsTotals(table, check.ingredients);
-  const summary = NUTRIENTS.filter((n) => n !== 'water_ml' || meal.water_ml > 0)
+  const summary = NUTRIENTS.filter((n) => (n !== 'water_ml' && n !== 'salt_g') || meal[n] > 0)
     .map((n) => formatNutrient(meal[n], n))
     .join(' · ');
   const isStored = draft.old !== undefined;

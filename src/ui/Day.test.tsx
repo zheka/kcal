@@ -1,7 +1,9 @@
 import { cleanup, fireEvent, screen, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bread, egg, ing, meal, prefs, water } from '../core/testData';
+import { totalsOf } from '../core/nutrition';
 import type { Snapshot } from '../core/types';
+import { mealSummary } from './DayScreen';
 import { clearDrafts, loadDraft } from './drafts';
 import { today } from './router';
 import { startApp } from './testApp';
@@ -30,7 +32,8 @@ function data(changes: Partial<Snapshot> = {}): Snapshot {
 
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const bar = (name: RegExp) => screen.getByRole('img', { name }).getAttribute('aria-label');
-const mealRows = () => screen.getAllByRole('button', { name: /kcal/ }).map((r) => r.textContent);
+const mealRows = () =>
+  [...document.querySelectorAll('.meal-row')].map((r) => r.getAttribute('aria-label'));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -55,8 +58,8 @@ describe('day screen', () => {
     expect(bar(/^Water/)).toBe('Water: 300 ml taken, goal ≥ 2000 ml');
     expect(bar(/^Fiber/)).toBe('Fiber: 3 g taken, no goal');
     expect(mealRows()).toEqual([
-      '13:00250 kcal · 0 g protein · 300 ml',
-      '08:30172 kcal · 15 g protein · 0 ml',
+      '13:00, 250 kcal · 300 ml water',
+      '08:30, 172 kcal · 15 g protein',
     ]);
   });
 
@@ -65,7 +68,7 @@ describe('day screen', () => {
     await screen.findByRole('img', { name: /^kcal/ });
     click('Previous day');
     expect(location.hash).toBe('#/day/2026-11-16');
-    await vi.waitFor(() => expect(mealRows()).toEqual(['09:00257 kcal · 23 g protein · 0 ml']));
+    await vi.waitFor(() => expect(mealRows()).toEqual(['09:00, 257 kcal · 23 g protein']));
     click('Next day');
     expect(screen.getByRole('heading', { name: 'Today' })).toBeTruthy();
     await vi.waitFor(() => expect(mealRows()).toHaveLength(2));
@@ -75,7 +78,7 @@ describe('day screen', () => {
     await startApp(data({ goals: { at_least: {}, at_most: {} } }));
     await screen.findByRole('img', { name: /^kcal/ });
     expect(bar(/^kcal/)).toBe('kcal: 422 taken, no goal');
-    expect(mealRows()).toContain('13:00250 kcal');
+    expect(mealRows()).toContain('13:00, 250 kcal');
     click('Set daily goals');
     expect(screen.getByRole('heading', { name: 'Goals' })).toBeTruthy();
   });
@@ -132,5 +135,25 @@ describe('quick buttons', () => {
     await startApp(data({ preferences: { quick_buttons: [] } }));
     await screen.findByRole('img', { name: /^kcal/ });
     expect(screen.queryByRole('navigation', { name: 'Quick buttons' })).toBeNull();
+  });
+});
+
+describe('a meal row', () => {
+  const goals = {
+    at_least: { protein_g: 100, water_ml: 2000 },
+    at_most: { kcal: 2000, salt_g: 5 },
+  };
+  it('shows the goal nutrients the meal has, not 0 as shown', () => {
+    expect(mealSummary(totalsOf({ kcal: 306, protein_g: 26, salt_g: 0.2 }), goals)).toBe(
+      '306 kcal · 26 g protein · 0.2 g salt',
+    );
+    expect(mealSummary(totalsOf({ water_ml: 500, salt_g: 0.01 }), goals)).toBe('500 ml water');
+  });
+
+  it('shows kcal without goals, or when the meal has none of them', () => {
+    expect(mealSummary(totalsOf({ kcal: 90, protein_g: 3 }), { at_least: {}, at_most: {} })).toBe(
+      '90 kcal',
+    );
+    expect(mealSummary(totalsOf({}), goals)).toBe('0 kcal');
   });
 });

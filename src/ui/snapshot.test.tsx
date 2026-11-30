@@ -192,7 +192,7 @@ describe('failures for the app', () => {
     show(store);
     await waitFor(() => expect(shown()).toBe('m:1,m:2'));
     // The newer window's open closes this window's connection (versionchange).
-    expect((await createStore({ factory, version: '0.3.1' }).read({})).ok).toBe(true);
+    expect((await createStore({ factory, version: '0.3.2' }).read({})).ok).toBe(true);
     act(() => seen.reload());
     await waitFor(() => {
       expect(fatal.value).toEqual({ ok: false, reason: 'newer' });

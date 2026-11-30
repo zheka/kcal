@@ -11,6 +11,7 @@ export interface Nutrients {
   fat_g?: number;
   carbs_g?: number;
   fiber_g?: number;
+  salt_g?: number;
   water_ml?: number;
 }
 
@@ -21,6 +22,7 @@ export const NUTRIENT_FIELDS = [
   'fat_g',
   'carbs_g',
   'fiber_g',
+  'salt_g',
   'water_ml',
 ] as const satisfies readonly (keyof Nutrients)[];
 

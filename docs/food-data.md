@@ -11,7 +11,7 @@ tested code, not in a prompt that drifts.
 
 Status (2026-11-30): agreed; not built. The app today reads the older shared-food YAML
 ([share-target.md](share-target.md#a-shared-food): `basis: per_100g`, `piece_size`); this format
-replaces it. Needs in the model: salt, the food's source (with its reference) and note.
+replaces it. Salt is in the model (`salt_g`, format 0.3.1); still needed: the food's source (with its reference) and note.
 
 ## The standard: the EU label
 

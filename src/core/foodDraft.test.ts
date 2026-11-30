@@ -129,7 +129,15 @@ describe('a fill from a barcode', () => {
       ...draft,
       name: 'Milk',
       isMl: true,
-      values: { kcal: '47', protein_g: '', fat_g: '1.5', carbs_g: '', fiber_g: '', water_ml: '' },
+      values: {
+        kcal: '47',
+        protein_g: '',
+        fat_g: '1.5',
+        carbs_g: '',
+        fiber_g: '',
+        salt_g: '',
+        water_ml: '',
+      },
       basis: '100',
     });
     expect(filled.barcodes).toEqual(['4006040007017', '1']);
