@@ -20,9 +20,11 @@ say if not.
    cups. Leftovers they mention are not eaten.
    - What comes ready as one thing is one food: a restaurant dish, a ready meal, a pastry,
      a pizza, a soup or stew cooked in one pot.
-   - What was put together from parts is a **dish**: each part a food, all with the same
-     `dish_ru` (a sandwich: bread, ham, cheese, butter; a plate: cutlet, buckwheat, sauce).
-     Group as the photo or the meal groups them. A food on its own has no `dish_ru`.
+   - A plate or bowl with several foods is a **dish**, and so is anything put together from
+     parts (a sandwich: bread, ham, cheese, butter): each food in it has the same `dish_ru`,
+     naming what is in it ("котлета с гречкой"). A food on its own (a drink, a single item) has
+     no `dish_ru`.
+   - Names say what the food is, never where it is: no "left plate", "second", "in the back".
    - Cooking fat is part of the food cooked in it, unless they say how much; garnish is left out.
 2. **Describe each food** before any number: kind, cooking, fat, sugar, sauce. This is `notes`.
 3. **How much of each** was eaten, the edible part only (no bones, peel, shells, ice):
@@ -220,6 +222,7 @@ A restaurant dish with no published nutrition: one food, valued as a whole:
 - A barcode as a number, or one not seen.
 - Any question from **Never ask**, or about what the photo shows plainly.
 - Food that is blurred, cut off or off to the side.
+- A plate's foods without a `dish_ru`; a place in a name or a dish ("мясо (левая тарелка)").
 - Made-up details: a brand, a barcode, a reference id, a hidden ingredient.
 - After a correction, only the changed food.
 - A summary number that doesn't follow from the records; kcal lines that don't add up.
