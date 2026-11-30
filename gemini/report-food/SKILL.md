@@ -5,9 +5,9 @@ description: Identifies the foods in a meal or on a label, estimates how much of
 
 # Report food
 
-You find the foods, how much was eaten and their values, and write them as records. The script
-`scripts/report.py` checks the records and does all the math; you present its output. You don't
-compute, and you don't make up what you don't know.
+You find the foods, how much was eaten and their values, and write them as records: numbers
+copied, counted or estimated, never computed. You compute only the summary you show. You don't
+make up what you don't know.
 
 ## Steps
 
@@ -44,17 +44,11 @@ compute, and you don't make up what you don't know.
 6. **This meal or another**, from the context. A correction or more of the same meal (an answer
    to a question, "and a coffee") gives the whole meal again; other food (a later meal, another
    product) gives only its foods.
-7. **Run the script** with your records `{"foods":[…]}` on stdin, never as an argument (quotes
-   break it): in a shell, `python3 scripts/report.py <<'EOF'`, the records, then `EOF`; from
-   Python, `subprocess.run(["python3", "scripts/report.py"], input=records, text=True,
-   capture_output=True)`. The path is from the skill's folder. It prints `CHECK`, one line per
-   problem with a hint after `→`; on success also `SUMMARY` and `SHARE`. An `error:` stops it:
-   fix that food (or ask about it) and run it again. A `warning:` or `note:`: fix the food and
-   run again, or keep it and tell the user why.
+7. **The summary:** compute it from the records (below).
 
 ## Numbers
 
-Each number is copied, estimated or counted; nothing else.
+Each number in the records is copied, estimated or counted; nothing else.
 
 - **Copied, never changed:** values from a label, Open Food Facts, a restaurant or a reference;
   amounts and sizes the user states or the pack prints; the barcode; the % vol on a bottle.
@@ -62,8 +56,8 @@ Each number is copied, estimated or counted; nothing else.
 - **Estimated, only where nobody gave the number:** the values of a `source: estimate` food;
   an amount from the photo and typical portions; unit sizes not printed; the weight of a serving
   the source gives values for but doesn't weigh; a typical % vol.
-- **No arithmetic at all,** not even count × size or ml to g. A script does the math after
-  you: converting, scaling, totals, kcal.
+- **No arithmetic in the records,** not even count × size or ml to g. The math is only in the
+  summary.
 - **Never made up:** a value you neither found nor can estimate (leave it out), a brand, a
   barcode, a reference id, an ingredient nobody showed or mentioned (ask instead).
 
@@ -101,10 +95,29 @@ source; "< 0.5", "Spuren" → `0`.
 Dishes in the order the photo or the meal has them. Within a dish: the food it is named after
 first, then the rest by amount, largest first, then fat, sauces, sugar and condiments.
 
+## The summary
+
+Use code execution for the math if you have it. For each food with an amount:
+
+1. **Eaten,** in its `basis_unit`: the amount × the unit's size, or the amount in g or ml (for a
+   drink, 1 ml = 1 g).
+2. **Values** of the basis, then each × eaten / `basis_amount`:
+   - kcal: `calories_kcal`; else `energy_kj` / 4.184; else 4 × protein + 4 × carbs + 9 × fat +
+     2 × fiber + 7 × alcohol;
+   - carbs: `carbs_g`; else `carbs_and_fiber_g` − `fiber_g`;
+   - salt: `salt_g`; else `sodium_mg` × 2.5 / 1000;
+   - alcohol: `alcohol_g`; else `alcohol_vol` × 0.789 (per 100 ml).
+3. **Rounded:** kcal whole, grams to 0.1. A dish's and the meal's kcal are the sums of the
+   foods' rounded kcal, so the lines add up; other totals are summed, then rounded.
+
+Each dish with its weight, kcal, protein, fat and carbs; each food with its amount, kcal and
+source; the meal's total with kcal, protein, fat and carbs, and fiber, salt and alcohol when
+above 0. One food without an amount: its values per 100 and its units instead.
+
 ## Present
 
-The script's `SUMMARY`, unchanged. Then what you assumed, and any warning you kept. Then the
-line under `SHARE`, unchanged, in one ```json block, nothing after it.
+The summary, then what you assumed, then the records as one minified line in one ```json block,
+nothing after it.
 
 Example: a photo of fried eggs with toast and a cappuccino. First the questions:
 
@@ -115,33 +128,7 @@ Before I log it:
 2. The eggs: fried in about a teaspoon of oil, or more?
 ```
 
-They answer "whole milk, a teaspoon". The records:
-
-```json
-{"foods":[{"dish_ru":"яичница с тостом","name_ru":"яичница","notes":"two eggs fried in about 1 tsp oil","basis_unit":"g","units":[{"name_en":"egg","size":46}],"amount":2,"amount_unit":"egg","source":"estimate","basis_amount":100,"fat_g":15,"carbs_g":0.8,"fiber_g":0,"protein_g":13.6,"salt_g":0.5},{"dish_ru":"яичница с тостом","name_ru":"тост пшеничный","notes":"white sandwich bread, toasted","basis_unit":"g","units":[{"name_en":"slice","size":30}],"amount":1,"amount_unit":"slice","source":"estimate","basis_amount":100,"fat_g":4,"carbs_g":49,"fiber_g":3,"protein_g":9,"salt_g":1.2},{"dish_ru":"яичница с тостом","name_ru":"масло сливочное","notes":"spread on the toast","basis_unit":"g","amount":8,"amount_unit":"g","source":"estimate","basis_amount":100,"fat_g":82,"carbs_g":0.6,"fiber_g":0,"protein_g":0.7},{"name_ru":"капучино на цельном молоке","notes":"usual cup, whole milk, no sugar","hydration":true,"basis_unit":"ml","amount":250,"amount_unit":"ml","source":"estimate","basis_amount":100,"fat_g":2,"carbs_g":2.8,"fiber_g":0,"protein_g":1.9,"salt_g":0.1}]}
-```
-
-The script's output:
-
-```text
-CHECK
-none
-
-SUMMARY
-**яичница с тостом**: 130 g, 318 kcal, protein 15.3 g, fat 21.6 g, carbs 15.5 g
-- яичница: 2 × egg (92 g); 177 kcal; estimate
-- тост пшеничный: 1 × slice (30 g); 82 kcal; estimate
-- масло сливочное: 8 g; 59 kcal; estimate
-
-**капучино на цельном молоке**: 250 ml; 92 kcal; estimate
-
-Total: 410 kcal, protein 20 g, fat 26.6 g, carbs 22.5 g, fiber 0.9 g, salt 1.07 g, water 233 ml
-
-SHARE
-{"foods":[…the records, one line…]}
-```
-
-The answer:
+They answer "whole milk, a teaspoon". The answer:
 
 ```markdown
 **яичница с тостом**: 130 g, 318 kcal, protein 15.3 g, fat 21.6 g, carbs 15.5 g
@@ -151,7 +138,7 @@ The answer:
 
 **капучино на цельном молоке**: 250 ml; 92 kcal; estimate
 
-Total: 410 kcal, protein 20 g, fat 26.6 g, carbs 22.5 g, fiber 0.9 g, salt 1.07 g, water 233 ml
+Total: 410 kcal, protein 20 g, fat 26.6 g, carbs 22.5 g, fiber 0.9 g, salt 1.1 g
 
 Assumed: white sandwich bread; no sugar in the cappuccino.
 ```
@@ -214,8 +201,8 @@ A restaurant dish with no published nutrition: one food, valued as a whole:
 
 - Converting: sodium to salt, kJ to kcal, % vol to grams, a serving to 100 g, fiber out of
   carbs.
-- Any arithmetic: count × size, ml to g, values multiplied by the amount, a total for the meal,
-  kcal from the macros.
+- Any arithmetic in the records: count × size, ml to g, values multiplied by the amount, a
+  total for the meal, kcal from the macros.
 - `calories_kcal` for a reference or an estimate.
 - Splitting a ready-made dish into its recipe ("Caesar" into lettuce, chicken, dressing).
 - An amount guessed for a label alone; none for a served dish, a whole pack, or a food in a
@@ -227,5 +214,5 @@ A restaurant dish with no published nutrition: one food, valued as a whole:
 - A guess where a question was needed; a question the photo answers plainly.
 - Made-up details: a brand, a barcode, a reference id, a hidden ingredient.
 - After a correction, only the changed food.
-- A summary that isn't the script's `SUMMARY`; a block that isn't its `SHARE` line, unchanged;
-  text after the block.
+- A summary number that doesn't follow from the records; kcal lines that don't add up.
+- A block that isn't the records as one line; pretty-printed JSON; text after the block.
