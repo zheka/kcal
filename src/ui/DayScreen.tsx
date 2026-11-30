@@ -18,7 +18,7 @@ import type { Goals, QuickButton } from '../core/types';
 import { isAppFailure } from './shell';
 import { DayChart } from './DayChart';
 import { startMeal } from './drafts';
-import { ChevronLeftIcon, ChevronRightIcon } from './icons';
+import { ChevronLeftIcon, ChevronRightIcon, TodayIcon } from './icons';
 import { ReadFailed } from './ReadFailed';
 import { navigate, paths, replaceRoute, today } from './router';
 import { useSnapshot } from './snapshot';
@@ -38,7 +38,10 @@ export function dayTitle(date: string): string {
   });
 }
 
-/** The header of a day: ‹ date ›. Moving between days replaces the screen. */
+/**
+ * The header of a day: ‹ date ›, and a button back to today (off on today). Moving between
+ * days replaces the screen.
+ */
 export function DayNav({ date }: { date: string }) {
   return (
     <div class="day-nav">
@@ -58,6 +61,15 @@ export function DayNav({ date }: { date: string }) {
         onClick={() => replaceRoute(dayPath(addDays(date, 1)))}
       >
         <ChevronRightIcon />
+      </button>
+      <button
+        type="button"
+        class="icon-button push-right"
+        aria-label="Go to today"
+        disabled={date === today.value}
+        onClick={() => replaceRoute(paths.today())}
+      >
+        <TodayIcon />
       </button>
     </div>
   );

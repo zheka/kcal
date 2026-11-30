@@ -52,3 +52,14 @@ export function BarcodeIcon() {
     </svg>
   );
 }
+
+/** A calendar with today's day marked. */
+export function TodayIcon() {
+  return (
+    <svg {...props} stroke-width={2}>
+      <rect x="4" y="5" width="16" height="15" rx="2" />
+      <path d="M4 10 H20 M8 3 V7 M16 3 V7" />
+      <rect x="13" y="13" width="4" height="4" rx="0.5" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}

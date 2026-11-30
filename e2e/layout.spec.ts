@@ -9,7 +9,7 @@ test.describe('day screen', () => {
   }) => {
     await page.goto('#/');
     await expectNoHorizontalScroll(page);
-    for (const name of ['Previous day', 'Next day', 'Menu']) {
+    for (const name of ['Previous day', 'Next day', 'Go to today', 'Menu']) {
       const button = page.getByRole('button', { name });
       await expectOnScreen(button);
       const box = (await button.boundingBox())!;

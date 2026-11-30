@@ -74,6 +74,20 @@ describe('day screen', () => {
     await vi.waitFor(() => expect(mealRows()).toHaveLength(2));
   });
 
+  it('goes back to today from another day, and is off on today', async () => {
+    await startApp(data());
+    await screen.findByRole('img', { name: /^kcal/ });
+    const goToday = () => screen.getByRole('button', { name: 'Go to today' }) as HTMLButtonElement;
+    expect(goToday().disabled).toBe(true);
+    click('Previous day');
+    click('Previous day');
+    expect(goToday().disabled).toBe(false);
+    click('Go to today');
+    expect(location.hash).toBe('#/');
+    expect(screen.getByRole('heading', { name: 'Today' })).toBeTruthy();
+    expect(goToday().disabled).toBe(true);
+  });
+
   it('shows kcal per meal without goals, and offers to set them', async () => {
     await startApp(data({ goals: { at_least: {}, at_most: {} } }));
     await screen.findByRole('img', { name: /^kcal/ });
