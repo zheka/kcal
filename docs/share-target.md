@@ -3,9 +3,10 @@
 The plan for making the installed app a target in Android's share sheet: a photo from Photos,
 text or a link from Chrome, a file from Files.
 
-Status (2026-11-28): **the first step is built** (branch `share-target`): a food shared as
-YAML opens the new food form with it, unsaved; anything else gets a popup that says why it
-can't be used, with the text that came. Not yet tried on the phone.
+Status (2026-11-30): **a food shared as JSON** (the report-food-values skill,
+[gemini/report-food-values/SKILL.md](../gemini/report-food-values/SKILL.md)) opens a food form with
+it, unsaved: a new food, or one already in the library. Anything else gets a popup that says
+sharing failed. Not yet tried on the phone.
 
 ## How receiving a share works
 
@@ -70,30 +71,40 @@ The debugging build was skipped: the first build already does something useful.
   letting the app's code use worker globals unnoticed.
 - **`src/data/inbox.ts`**: `addShare` (the worker) and `takeShares` (the app).
 - **`src/share.tsx`**: after `start()` it takes the inbox and opens the newest share. The text is
-  the `text` field, else the first file's text (a `.yaml` from Files), else the title. The YAML
-  parser (`yaml`) loads only then: a chunk of its own, precached.
-- **Tests**: the parser of a shared food, the inbox, a share in the app (jsdom); in `pwa.spec.ts`
-  with the real worker, a navigation POST with a `.yaml` file opens the form filled in, and a
+  the `text` field, else the first file's text (a `.json` from Files), else the title.
+- **Tests**: the reader of a shared food, the inbox, a share in the app (jsdom); in `pwa.spec.ts`
+  with the real worker, a navigation POST with a `.json` file opens the form filled in, and a
   reload doesn't take it again.
 
 ### A shared food
 
-As the Gemini app writes it ([src/core/sharedFood.ts](../src/core/sharedFood.ts)):
+The JSON is the whole text, or its first ` ``` ` block: the skill's answer is a summary to read,
+then the block. [src/core/sharedFood.ts](../src/core/sharedFood.ts) reads it:
 
-<!-- prettier-ignore -->
-```yaml
-name: торт «Птичье молоко» (классический)
-basis: per_100g          # per_100ml, per_30g; anything after the base (per_100g_cooked) is ignored
-piece_size: 110g         # optional: a unit with no name, in the food's base
-calories_kcal: 445
-protein_g: 3.5           # and fat_g, carbs_g, fiber_g, salt_g, water_ml; a value not given stays empty
-notes: …                 # any other key is ignored: a food has no notes
-```
+- **Keys** it doesn't know are ignored. Each value is a number 0 or more; the basis is an amount
+  and `g` or `ml`. Anything else is not a food.
+- **The name:** `generic_name_ru name (brand)` for a fixed name, `name_ru (brand)` otherwise.
+- **Values per 100 of the base,** the first that exists:
+  - kcal: `calories_kcal`, `energy_kj` / 4.184, from the macros (4·protein + 4·carbs + 9·fat +
+    2·fiber, fiber 0 if not given);
+  - carbs: `carbs_g`, `carbs_and_fiber_g` − `fiber_g` (fiber more than that: not a food),
+    `carbs_and_fiber_g`;
+  - salt: `salt_g`, `sodium_mg` × 2.5 / 1000;
+  - water, for `hydration: true`: the amount less protein, fat, carbs, fiber and salt.
+- **Units** from `units` (`name_en`, `size`); the barcode, if digits.
+- **The checks of every food** ([src/core/checks.ts](../src/core/checks.ts)): no kcal, or more
+  than 110 g per 100 g, is not a food. The warnings (kcal against the macros, salt) show in the
+  form.
 
-The YAML is the whole text, or its first ` ``` ` block. It needs a `basis` and one value
-at least; the rest is for the form to check, as if typed: nothing is stored until Save.
+`source`, `reference`, `reference_id` and `notes` are not kept: a food has no fields for them yet.
 
-**Landing.** The 303 lands on `#/` (today), and `share.tsx` then opens `#/new-food`: Back from
+**A food already in the library:** the foods with the barcode, else those with the same name, are
+offered in a popup, with **New food**. A food picked opens its form with the shared values; it
+keeps its name, units and barcodes, and its values the share doesn't give (if the base is the
+same); units of a new name and the barcode are added.
+
+**Landing.** The 303 lands on `#/` (today), and `share.tsx` then opens `#/new-food` (or the
+food's form): Back from
 the form goes to today. Later a meal share opens `#/new-meal` (today's) the same way; the worker
 never picks the screen.
 

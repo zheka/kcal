@@ -1,96 +1,138 @@
 import { describe, expect, it } from 'vitest';
-import { parse } from 'yaml';
-import { sharedFoodDraft, yamlOf } from './sharedFood';
+import { jsonOf, readSharedFood, sharedDraft } from './sharedFood';
+import { bread, egg } from './testData';
 
 const ids = () => {
   let n = 0;
   return () => `id${++n}`;
 };
-const read = (yaml: string) => sharedFoodDraft(parse(yaml), ids());
 
-// As the Gemini app writes them.
-const borscht = `name: борщ на говяжьем бульоне (без сметаны)
-basis: per_100g
-calories_kcal: 55
-protein_g: 3.2
-fat_g: 2.5
-carbs_g: 4.8
-fiber_g: 1.1
-salt_g: 0.6
-water_ml: 88
-notes: Среднее для домашнего борща с мясом и классической зажаркой.
-`;
-const cake = `name: торт «Птичье молоко» (классический)
-basis: per_100g
-piece_size: 110g
-calories_kcal: 445
-protein_g: 3.5
-fat_g: 24.5
-carbs_g: 52.0
-fiber_g: 0.8
-notes: Среднее для классического рецепта; 1 стандартный кусок ≈ 110 г.
-`;
+// The skill's examples (gemini/report-food-values/SKILL.md).
+const pudding = `{"name":"High Protein Hazelnut Pudding","generic_name_ru":"пудинг","brand":"Ehrmann","barcode":"4002971244403","source":"label","basis_amount":100,"basis_unit":"g","calories_kcal":80,"energy_kj":309,"protein_g":10,"fat_g":1,"carbs_g":6,"salt_g":0.12,"units":[{"name_en":"cup","size":200}],"notes":"no fiber line on the label"}`;
+const cola = `{"name":"Coca-Cola Original Taste","generic_name_ru":"кола","brand":"Coca-Cola","barcode":"5449000214911","source":"label","basis_amount":100,"basis_unit":"ml","calories_kcal":42,"energy_kj":180,"protein_g":0,"fat_g":0,"carbs_g":10.6,"salt_g":0,"hydration":true,"units":[{"name_en":"can","size":330}],"notes":"no fiber line on the label"}`;
+const cups = `{"name":"Peanut Butter Cups","generic_name_ru":"конфеты","brand":"Reese's","source":"label","basis_amount":42,"basis_unit":"g","calories_kcal":210,"protein_g":5,"fat_g":13,"carbs_and_fiber_g":24,"fiber_g":1,"sodium_mg":150,"units":[{"size":21}],"notes":"serving = 2 cups"}`;
+const boiledEgg = `{"name_ru":"яйцо куриное вареное","source":"reference","reference":"usda","reference_id":"173424","basis_amount":100,"basis_unit":"g","protein_g":12.58,"fat_g":10.61,"carbs_and_fiber_g":1.12,"fiber_g":0,"sodium_mg":124,"units":[{"name_en":"large","size":50}],"notes":"Egg, whole, cooked, hard-boiled"}`;
+
+const answer = (json: string) =>
+  `**Peanut Butter Cups** (Reese's), from the label, per 42 g:\n\n- 210 kcal\n\n\`\`\`json\n${json}\n\`\`\`\n`;
 
 describe('a shared food', () => {
-  it('opens as a new food with its name and values per 100 g; notes are left out', () => {
-    expect(read(borscht)).toEqual({
-      ok: true,
-      draft: {
-        kind: 'food-draft',
-        id: 'id1',
-        name: 'борщ на говяжьем бульоне (без сметаны)',
-        isMl: false,
-        basis: '100',
-        values: {
-          kcal: '55',
-          protein_g: '3.2',
-          fat_g: '2.5',
-          carbs_g: '4.8',
-          fiber_g: '1.1',
-          salt_g: '0.6',
-          water_ml: '88',
-        },
-        units: [],
-        barcodes: [],
-      },
+  it('takes the JSON block of an answer, or all of the text', () => {
+    expect(jsonOf(answer('{"a":1}'))).toBe('{"a":1}\n');
+    expect(jsonOf('{"a":1}')).toBe('{"a":1}');
+  });
+
+  it('of an EU label: the name with its Russian generic name and brand; units; the barcode', () => {
+    expect(readSharedFood(pudding)).toEqual({
+      name: 'пудинг High Protein Hazelnut Pudding (Ehrmann)',
+      isMl: false,
+      per100: { kcal: 80, protein_g: 10, fat_g: 1, carbs_g: 6, salt_g: 0.12 },
+      units: [{ name: 'cup', size: 200 }],
+      barcode: '4002971244403',
     });
   });
 
-  it('gets a unit with no name from piece_size; a value not given stays empty', () => {
-    const food = read(cake);
-    expect(food.ok && food.draft.units).toEqual([{ id: 'id2', name: '', sizeText: '110' }]);
-    expect(food.ok && food.draft.values).toMatchObject({ carbs_g: '52', water_ml: '' });
+  it('of a drink for its water: the water is what is left of the amount', () => {
+    expect(readSharedFood(cola)!.per100).toEqual({
+      kcal: 42,
+      protein_g: 0,
+      fat_g: 0,
+      carbs_g: 10.6,
+      salt_g: 0,
+      water_ml: 89.4,
+    });
   });
 
-  it('reads the basis: its amount and base, whatever follows', () => {
-    const basis = (b: string) => {
-      const food = read(`basis: ${b}\ncalories_kcal: 1`);
-      return food.ok ? [food.draft.basis, food.draft.isMl] : food.problem;
-    };
-    expect(basis('per_100g_cooked')).toEqual(['100', false]);
-    expect(basis('per_100ml')).toEqual(['100', true]);
-    expect(basis('per_30g')).toEqual(['30', false]);
-    expect(basis('per 100 g')).toEqual(['100', false]);
-    expect(basis('per_serving')).toMatch(/^basis:/);
+  it('of a US label per serving: per 100 g, carbs without fiber, salt from sodium', () => {
+    const food = readSharedFood(answer(cups))!;
+    expect(food.name).toBe("конфеты Peanut Butter Cups (Reese's)");
+    expect(food.per100).toEqual({
+      kcal: 500,
+      protein_g: 11.905,
+      fat_g: 30.952,
+      carbs_g: 54.762,
+      fiber_g: 2.381,
+      salt_g: 0.893,
+    });
+    expect(food.units).toEqual([{ name: '', size: 21 }]);
   });
 
-  it('says what is wrong with one that is not a food', () => {
-    const problem = (yaml: string) => {
-      const food = read(yaml);
-      return food.ok ? 'ok' : food.problem;
-    };
-    expect(problem('just some text')).toMatch(/not a food/);
-    expect(problem('name: x\ncalories_kcal: 5')).toMatch(/^basis:/);
-    expect(problem('name: x\nbasis: per_100g\nnotes: none')).toMatch(/^No values/);
-    expect(problem('basis: per_100g\nkcal_calories: 5\npiece_size: 200ml')).toMatch(/^No values/);
-    expect(problem('basis: per_100g\ncalories_kcal: 5\npiece_size: 200ml')).toMatch(
-      /^piece_size: expected a size in g/,
-    );
+  it('of a reference: kcal from the macros; name_ru as it is', () => {
+    const food = readSharedFood(boiledEgg)!;
+    expect(food.name).toBe('яйцо куриное вареное');
+    expect(food.per100.kcal).toBe(150.29);
+    expect(food.per100.carbs_g).toBe(1.12);
+    expect(food.per100.salt_g).toBe(0.31);
   });
 
-  it('finds the YAML in a code block of a longer text', () => {
-    const reply = 'Here it is:\n\n```yaml\nname: a\nbasis: per_100g\n```\n\nEnjoy!';
-    expect(yamlOf(reply)).toBe('name: a\nbasis: per_100g\n');
-    expect(yamlOf(borscht)).toBe(borscht);
+  it('kcal from kJ when no kcal is given', () => {
+    const kj = pudding.replace('"calories_kcal":80,', '');
+    expect(readSharedFood(kj)!.per100.kcal).toBe(73.853);
+  });
+
+  it('ignores keys it does not know', () => {
+    const more = pudding.replace('"source"', '"sugars_g":4,"saturated_fat_g":1,"source"');
+    expect(readSharedFood(more)).toEqual(readSharedFood(pudding));
+  });
+
+  it('is not a food without kcal, with a value not a number, or failing the checks', () => {
+    const noKcal = boiledEgg.replace('"protein_g":12.58,', '');
+    expect(readSharedFood(noKcal)).toBeUndefined();
+    expect(readSharedFood(pudding.replace('"fat_g":1', '"fat_g":"1"'))).toBeUndefined();
+    expect(readSharedFood(pudding.replace('"fat_g":1', '"fat_g":-1'))).toBeUndefined();
+    expect(
+      readSharedFood(pudding.replace('"basis_unit":"g"', '"basis_unit":"oz"')),
+    ).toBeUndefined();
+    expect(readSharedFood(pudding.replace('"basis_amount":100,', ''))).toBeUndefined();
+    // More fiber than carbs with fiber; 160 g of protein in 100 g.
+    expect(readSharedFood(cups.replace('"fiber_g":1', '"fiber_g":30'))).toBeUndefined();
+    expect(readSharedFood(pudding.replace('"protein_g":10', '"protein_g":160'))).toBeUndefined();
+    expect(readSharedFood('https://example.com/a-recipe')).toBeUndefined();
+    expect(readSharedFood('[1, 2]')).toBeUndefined();
+  });
+
+  it('ignores a barcode that is not digits', () => {
+    const code = pudding.replace('"4002971244403"', '4002971244403');
+    expect(readSharedFood(code)!.barcode).toBeUndefined();
+  });
+});
+
+describe("a shared food's draft", () => {
+  it('of a new food: the name, the values per 100, the units and the barcode', () => {
+    const draft = sharedDraft(readSharedFood(pudding)!, undefined, ids());
+    expect(draft).toMatchObject({
+      id: 'id1',
+      name: 'пудинг High Protein Hazelnut Pudding (Ehrmann)',
+      isMl: false,
+      basis: '100',
+      units: [{ id: 'id2', name: 'cup', sizeText: '200' }],
+      barcodes: ['4002971244403'],
+    });
+    expect(draft.old).toBeUndefined();
+    expect(draft.values).toMatchObject({ kcal: '80', salt_g: '0.12', fiber_g: '' });
+  });
+
+  it('of a stored food: its name, units and barcodes stay; the shared values replace its own', () => {
+    const shared = { ...readSharedFood(boiledEgg)!, barcode: '123456789' };
+    const draft = sharedDraft(shared, egg, ids());
+    expect(draft.old).toBe(egg);
+    expect(draft.name).toBe('egg');
+    expect(draft.values).toMatchObject({ kcal: '150.29', protein_g: '12.58', fat_g: '10.61' });
+    expect(draft.units.map((u) => [u.name, u.sizeText])).toEqual([
+      ['L', '60'],
+      ['large', '50'],
+    ]);
+    expect(draft.barcodes).toEqual(['123456789']);
+  });
+
+  it("of a stored food: a value the share doesn't give stays, unless the base changes", () => {
+    const shared = readSharedFood(pudding)!;
+    expect(sharedDraft(shared, bread, ids()).values.fiber_g).toBe('3');
+    expect(sharedDraft({ ...shared, isMl: true }, bread, ids()).values.fiber_g).toBe('');
+  });
+
+  it('adds no unit of a name the food has', () => {
+    const shared = { ...readSharedFood(pudding)!, units: [{ name: 'Slice', size: 25 }] };
+    expect(sharedDraft(shared, bread, ids()).units.map((u) => u.name)).toEqual(['slice']);
   });
 });

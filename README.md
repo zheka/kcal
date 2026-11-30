@@ -46,7 +46,8 @@ src/
     foods.ts        picking foods, chip order, scan matches
     meals.ts        meal times (UTC, minute edits), macro split
     foodDraft.ts    the food form's draft: read into a food, errors and warnings
-    sharedFood.ts   a food shared as YAML (docs/share-target.md): a new food's draft
+    sharedFood.ts   a food shared as JSON (docs/share-target.md): a food form's draft
+    checks.ts       the checks of a food's values, the same everywhere
     mealDraft.ts    the meal composer's draft: rows, new foods and added units
     merge.ts        the 3-way merge after a conflict
     text.ts         cleaning names

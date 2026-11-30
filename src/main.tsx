@@ -38,7 +38,7 @@ function start(): void {
   );
   void drive.start();
   // What another app shared, if anything (docs/share-target.md).
-  void receiveShares(store.newId);
+  void receiveShares(store);
 }
 
 if (import.meta.env.DEV) {

@@ -1140,24 +1140,6 @@ a.barcode-digits {
 .key-saved .nowrap {
   white-space: nowrap;
 }
-
-/* A share that can't be used (share.tsx): why, and the text that came. */
-.share-problem {
-  margin: 0;
-}
-
-.share-text {
-  margin: 0;
-  max-height: 40vh;
-  overflow: auto;
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  font-size: 0.875rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 /* Drive backup */
 
 .drive-setup {
