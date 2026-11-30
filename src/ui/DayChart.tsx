@@ -60,10 +60,17 @@ export function scaleOf(n: Nutrient): string {
 }
 
 /**
- * The full height of the bars of each scale: the largest goal or total among its nutrients.
+ * The least full height of a scale: salt's bar shows 20 g until a goal or the day goes higher,
+ * so a usual day's few grams fill part of it, not all.
+ */
+const LEAST_SCALE: Readonly<Record<string, number>> = { salt: 20 };
+
+/**
+ * The full height of the bars of each scale: the largest goal or total among its nutrients, at
+ * least its least height.
  */
 export function chartScales(goals: Goals, total: Totals): Map<string, number> {
-  const scales = new Map<string, number>();
+  const scales = new Map<string, number>(Object.entries(LEAST_SCALE));
   for (const n of NUTRIENTS) {
     const scale = scaleOf(n);
     const { min, max } = goalOf(goals, n);

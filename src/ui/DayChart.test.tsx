@@ -33,8 +33,9 @@ describe('the day chart', () => {
       water_ml: 900,
     });
     const scales = chartScales({ ...goals, at_most: { ...goals.at_most, salt_g: 5 } }, total);
-    // salt (a few g) is not on the scale of the macros
-    expect(scales.get('salt')).toBe(5);
+    // salt (a few g) is not on the scale of the macros: 20 g, unless a goal or the day is higher
+    expect(scales.get('salt')).toBe(20);
+    expect(chartScales(goals, totalsOf({ salt_g: 25 })).get('salt')).toBe(25);
     expect(scales.get('kcal')).toBe(2000);
     // carbs (160 g, no goal) is above the protein goal (120 g)
     expect(scales.get('g')).toBe(160);
@@ -62,7 +63,7 @@ describe('the day chart', () => {
       fat_g: '25%',
       carbs_g: '50%',
       fiber_g: '0%',
-      salt_g: '100%',
+      salt_g: '10%',
       water_ml: '25%',
     });
   });
