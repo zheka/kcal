@@ -1,15 +1,16 @@
+import { normalizedJson } from './canonical';
 import { pickIngredient } from './foods';
 import { formatNumber, parseNumber } from './format';
 import { consumedAtFor } from './meals';
 import { buildFoodTable, type FoodTable } from './nutrition';
 import { isValidLocalMinute, localMinuteOf } from './time';
-import type { Entities, Food, FoodUnit, Ingredient, Meal, Snapshot } from './types';
+import type { Entities, Food, Ingredient, Meal, Snapshot } from './types';
 
 /**
  * The meal composer's draft (docs/ui-0.3.md, Screens): the meal as typed, and the foods that
- * it makes or changes (a new food, a unit added to a food). They are saved with the meal, in
- * one `apply`, and only if an ingredient uses them. The draft is kept in memory until Save; the
- * food form opened from the meal hands its food back into it (`handBack`).
+ * it makes (new) or changes (stored ones edited from the meal). They are saved with the meal,
+ * in one `apply`, and only if an ingredient uses them. The draft is kept in memory until Save;
+ * the food form opened from the meal hands its food back into it (`handBack`).
  */
 
 /** An ingredient as typed: the amount stays text while typing ("2," is fine). */
@@ -29,7 +30,7 @@ export interface MealDraft {
   /** The local minute, as in the datetime-local input. */
   minute: string;
   rows: IngredientRow[];
-  /** The foods that the meal makes (new) or changes (stored ones with added units). */
+  /** The foods that the meal makes (new) or changes (stored ones, edited from the meal). */
   foods: Food[];
   /** The stored state of each changed stored food: its `old` for the save. */
   oldFoods: Food[];
@@ -90,48 +91,48 @@ export function isNewFood(draft: MealDraft, id: string): boolean {
   return draft.foods.some((f) => f.id === id) && !draft.oldFoods.some((f) => f.id === id);
 }
 
-/** The units that the draft added to stored foods. */
-export function newUnits(draft: MealDraft): Set<string> {
-  const ids = new Set<string>();
-  for (const old of draft.oldFoods) {
-    const mine = draft.foods.find((f) => f.id === old.id);
-    for (const u of mine?.units ?? []) if (!old.units.some((o) => o.id === u.id)) ids.add(u.id);
-  }
-  return ids;
-}
-
-/** Adds a unit to `food` (as the draft sees it): a new food, or a stored one that it changes. */
-export function addUnit(draft: MealDraft, food: Food, unit: FoodUnit): MealDraft {
-  const changed: Food = { ...food, units: [...food.units, unit] };
-  const known = draft.foods.some((f) => f.id === food.id);
-  return {
-    ...draft,
-    foods: known
-      ? draft.foods.map((f) => (f.id === food.id ? changed : f))
-      : [...draft.foods, changed],
-    oldFoods: known ? draft.oldFoods : [...draft.oldFoods, food],
-  };
+/** A stored food that the draft changed. */
+export function isChangedFood(draft: MealDraft, id: string): boolean {
+  return draft.oldFoods.some((f) => f.id === id);
 }
 
 /**
- * What the food form opened from the meal hands back (docs/ui-0.3.md, Scans): a food that it
- * made or edited (`food`, new to the store), or a stored food that its scan found (only its
- * id). A food that the meal does not have yet gets a row when the composer opens. A row on a
+ * What the food form opened from the meal hands back (docs/ui-0.3.md, A food for a meal): a
+ * food that it made or edited (`food`; `old`, its stored state, for a stored food), or a stored
+ * food that its scan found (only its id). A food that the meal does not have yet gets a row
+ * when the composer opens. A stored food handed back as it is stored is not changed. A row on a
  * unit that the edit removed goes back to the base.
  */
-export function handBack(draft: MealDraft, food_id: string, food?: Food): MealDraft {
-  if (!food) return { ...draft, picked: [...(draft.picked ?? []), food_id] };
-  const had = draft.foods.some((f) => f.id === food.id);
+export function handBack(draft: MealDraft, food_id: string, food?: Food, old?: Food): MealDraft {
+  const inMeal = draft.rows.some((r) => r.food_id === food_id);
+  const picked =
+    inMeal || draft.picked?.includes(food_id) ? {} : { picked: [...(draft.picked ?? []), food_id] };
+  if (!food) return { ...draft, ...picked };
   const units = new Set(['', ...food.units.map((u) => u.id)]);
+  const unchanged = old !== undefined && normalizedJson(food) === normalizedJson(old);
+  const had = draft.foods.some((f) => f.id === food.id);
   return {
     ...draft,
-    foods: had ? draft.foods.map((f) => (f.id === food.id ? food : f)) : [...draft.foods, food],
+    ...picked,
+    ...(unchanged
+      ? {
+          foods: draft.foods.filter((f) => f.id !== food.id),
+          oldFoods: draft.oldFoods.filter((f) => f.id !== food.id),
+        }
+      : {
+          foods: had
+            ? draft.foods.map((f) => (f.id === food.id ? food : f))
+            : [...draft.foods, food],
+          oldFoods:
+            old === undefined || isChangedFood(draft, food.id)
+              ? draft.oldFoods
+              : [...draft.oldFoods, old],
+        }),
     rows: draft.rows.map((r) =>
       r.food_id === food.id && !units.has(r.unit_key)
         ? { ...r, unit_key: '', amountText: '100' }
         : r,
     ),
-    ...(!had && { picked: [...(draft.picked ?? []), food.id] }),
   };
 }
 
@@ -209,24 +210,20 @@ function saveOf(draft: MealDraft, meal: Meal): MealSave {
   return { old, next };
 }
 
-/** The foods and units that a save makes: for "Save + 1 new food, 1 new unit". */
+/** The foods that a save makes and changes: for "Save + 1 new food, 1 changed food". */
 export function whatsNew(draft: MealDraft, ingredients: readonly Ingredient[]) {
   const used = new Set(ingredients.map((i) => i.food_id));
-  const foods = draft.foods.filter((f) => used.has(f.id) && isNewFood(draft, f.id)).length;
-  const added = newUnits(draft);
-  const units = draft.foods
-    .filter((f) => used.has(f.id))
-    .flatMap((f) => f.units)
-    .filter((u) => added.has(u.id)).length;
-  return { foods, units };
+  const saved = draft.foods.filter((f) => used.has(f.id));
+  return {
+    foods: saved.filter((f) => isNewFood(draft, f.id)).length,
+    changed: saved.filter((f) => isChangedFood(draft, f.id)).length,
+  };
 }
 
-/** "Save", or what the save makes too: "Save + 1 new food, 2 new units". */
-export function saveLabel({ foods, units }: { foods: number; units: number }): string {
-  const parts = [
-    foods > 0 && `${foods} new food${foods === 1 ? '' : 's'}`,
-    units > 0 && `${units} new unit${units === 1 ? '' : 's'}`,
-  ].filter(Boolean);
+/** "Save", or what the save makes too: "Save + 1 new food, 2 changed foods". */
+export function saveLabel({ foods, changed }: { foods: number; changed: number }): string {
+  const count = (n: number, what: string) => n > 0 && `${n} ${what} food${n === 1 ? '' : 's'}`;
+  const parts = [count(foods, 'new'), count(changed, 'changed')].filter(Boolean);
   return parts.length > 0 ? `Save + ${parts.join(', ')}` : 'Save';
 }
 

@@ -1,16 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addUnit,
   deleteMeal,
   draftFoods,
   draftTable,
   handBack,
   ingredientRow,
+  isChangedFood,
   isNewFood,
   mealDraft,
   mergedDraft,
   newMealDraft,
-  newUnits,
   readMeal,
   saveLabel,
   takePicked,
@@ -25,6 +24,9 @@ const NOW = new Date('2026-11-17T18:45:12.345Z');
 const soup = food('soup', { kcal: 45 });
 const cup = { id: 'u:egg:cup', name: 'cup', amount_in_base: 250 };
 const stored = [water, egg, bread];
+const eggWithCup = { ...egg, units: [...egg.units, cup] };
+const loaf = unit('bread', 'loaf', 500);
+const breadWithLoaf = { ...bread, units: [...bread.units, loaf] };
 
 function draft(changes: Partial<MealDraft> = {}): MealDraft {
   return { ...newMealDraft('m:new', '2026-11-17T19:45', [ing(water, 250)]), ...changes };
@@ -69,27 +71,42 @@ describe('the meal draft', () => {
   });
 
   it('saves the new foods and changed foods that the ingredients use, with their old state', () => {
-    let d = handBack(draft(), soup.id, soup);
-    d = addUnit(d, egg, cup);
-    d = addUnit(d, bread, unit('bread', 'loaf', 500));
+    let d = { ...draft(), rows: [...draft().rows, ingredientRow(ing(egg, 1, cup.id))] };
+    d = handBack(d, soup.id, soup);
+    d = handBack(d, egg.id, eggWithCup, egg);
+    d = handBack(d, bread.id, breadWithLoaf, bread);
     d = takePicked(d, [], draftTable(stored, d));
-    d = { ...d, rows: [...d.rows, ingredientRow(ing(egg, 1, cup.id))] };
-    expect(d.rows.map((r) => r.food_id)).toEqual(['f:water', 'f:soup', 'f:egg']);
+    expect(d.rows.map((r) => r.food_id)).toEqual(['f:water', 'f:egg', 'f:soup', 'f:bread']);
+    d = { ...d, rows: d.rows.filter((r) => r.food_id !== bread.id) };
     expect(isNewFood(d, soup.id)).toBe(true);
     expect(isNewFood(d, egg.id)).toBe(false);
-    expect(newUnits(d)).toEqual(new Set([cup.id, 'u:bread:loaf']));
+    expect(isChangedFood(d, egg.id)).toBe(true);
+    expect(isChangedFood(d, soup.id)).toBe(false);
     const { ingredients, save } = readMeal(d, NOW);
-    const eggWithCup = { ...egg, units: [...egg.units, cup] };
     expect(save!.old).toEqual({ foods: [egg] });
     expect(save!.next.foods).toEqual([soup, eggWithCup]);
-    expect(whatsNew(d, ingredients)).toEqual({ foods: 1, units: 1 });
-    expect(saveLabel(whatsNew(d, ingredients))).toBe('Save + 1 new food, 1 new unit');
-    expect(saveLabel({ foods: 0, units: 2 })).toBe('Save + 2 new units');
-    expect(saveLabel({ foods: 0, units: 0 })).toBe('Save');
+    expect(whatsNew(d, ingredients)).toEqual({ foods: 1, changed: 1 });
+    expect(saveLabel(whatsNew(d, ingredients))).toBe('Save + 1 new food, 1 changed food');
+    expect(saveLabel({ foods: 0, changed: 2 })).toBe('Save + 2 changed foods');
+    expect(saveLabel({ foods: 0, changed: 0 })).toBe('Save');
+  });
+
+  it('a stored food edited again keeps its stored state; handed back as stored, it is not changed', () => {
+    const rows = [ingredientRow(ing(egg, 1))];
+    let d = handBack(draft({ rows }), egg.id, eggWithCup, egg);
+    const named = { ...eggWithCup, name: 'egg, boiled' };
+    d = handBack(d, egg.id, named, egg);
+    expect(d.foods).toEqual([named]);
+    expect(d.oldFoods).toEqual([egg]);
+    expect(d.picked).toBeUndefined();
+    d = handBack(d, egg.id, { ...egg }, egg);
+    expect(d.foods).toEqual([]);
+    expect(d.oldFoods).toEqual([]);
+    expect(readMeal(d, NOW).save!.next.foods).toBeUndefined();
   });
 
   it('sees the stored foods with its changes, then its new foods', () => {
-    const d = addUnit(handBack(draft(), soup.id, soup), egg, cup);
+    const d = handBack(handBack(draft(), soup.id, soup), egg.id, eggWithCup, egg);
     expect(draftFoods(stored, d).map((f) => [f.id, f.units.length])).toEqual([
       ['f:water', 0],
       ['f:egg', 2],
@@ -134,8 +151,7 @@ describe('the meal draft', () => {
     const m = meal('m:1', Date.parse('2026-11-17T07:30:00.000Z'), [ing(water, 1)]);
     const theirs = { ...m, consumed_at: Date.parse('2026-11-17T06:00:00.000Z') };
     const merged = { ...theirs, ingredients: [ing(egg, 1, cup.id)] };
-    const eggWithCup = { ...egg, units: [...egg.units, cup] };
-    const d = addUnit(mealDraft(m), egg, cup);
+    const d = handBack(mealDraft(m), egg.id, eggWithCup, egg);
     const after = mergedDraft(
       d,
       { meals: [merged], foods: [eggWithCup, soup] },

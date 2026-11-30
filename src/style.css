@@ -355,10 +355,6 @@ select.input.base {
   grid-template-columns: auto 1fr auto 6em auto auto;
 }
 
-.unit-fields.new {
-  grid-template-columns: auto 1fr auto 6em auto;
-}
-
 /* (deleted) jar · 400 g */
 .unit-deleted {
   color: var(--muted);
@@ -367,15 +363,6 @@ select.input.base {
 
 .unit-one {
   color: var(--muted);
-}
-
-.new-unit {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border-radius: var(--radius);
-  background: var(--surface);
 }
 
 /* Ingredients */
@@ -406,10 +393,19 @@ select.input.base {
   min-width: 40px;
 }
 
+/* The food's name and kcal: tapping opens the food. */
 .ingredient-text {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 48px;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
 }
 
 .ingredient-name {
@@ -419,14 +415,6 @@ select.input.base {
   white-space: nowrap;
 }
 
-.new-unit-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  /* The × sits in the panel's corner, without making the header taller. */
-  margin: -12px -12px -8px 0;
-}
-
 .ingredient-title {
   display: flex;
   align-items: center;
@@ -434,25 +422,15 @@ select.input.base {
   min-width: 0;
 }
 
-/* A food that the meal made, saved with it: tapping opens it. */
-.new-badge {
-  position: relative;
+/* A food that the meal made or changed, saved with it. */
+.badge {
   flex: none;
   padding: 1px 8px;
   border: 1px solid var(--accent);
   border-radius: 999px;
-  background: none;
   color: var(--accent);
-  font: inherit;
   font-size: 0.75rem;
   font-weight: 600;
-}
-
-/* A 48 px tap target around the small badge. */
-.new-badge::after {
-  position: absolute;
-  inset: -12px -4px;
-  content: '';
 }
 
 .ingredient-kcal {

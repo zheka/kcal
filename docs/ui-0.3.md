@@ -31,9 +31,17 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 - **The first read** of a screen shows nothing until it ends (some milliseconds). No spinner.
 - **A form** copies `old` from its snapshot, and keeps the draft in memory
   (`src/ui/drafts.ts`) until Save, or until the form closes. Save sends `apply(old, draft)`.
-- **A new food for a meal** (from the composer's search or scan, or its "new" badge): the
-  food form says **Done** in place of Save. Done does not save: it hands the food back to the
-  meal's draft, which adds a row for it. The meal saves it with the meal, if a row uses it.
+- **A food for a meal** (a new one from the composer's search or scan; any food of the meal,
+  by tapping its name): the food form says **Done** in place of Save, and has no Delete or
+  Undelete. Done does not save: it hands the food back to the meal's draft, which adds a row
+  for a food that the meal does not have. The meal saves it with the meal, if a row uses it:
+  a new food, or a stored one that it changed (marked **new** or **changed**; "Save + 1 new
+  food, 1 changed food"). A stored food handed back as it is stored is not changed. Leaving the
+  meal drops its changes. A stored food's form for a meal is at its own path; opened from the
+  library, a draft left there for a meal is dropped.
+  - Why: a meal is where a wrong value or a missing unit shows; one form edits a food, so the
+    composer has no unit form of its own (a unit is added in the food form). Saved with the
+    meal, as new foods are: a shared meal brings new and changed foods at once.
 - **One save helper** for all forms: it waits for `apply`, then goes back on `ok`, opens the
   conflict screen on `conflict`, and shows the message on another failure (`storage`,
   `unexpected`: the form keeps its draft).
@@ -169,15 +177,15 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 
 ## Screens
 
-| Screen        | What changes                                                                                                        |
-| ------------- | ------------------------------------------------------------------------------------------------------------------- |
-| App shell     | `useSnapshot`; the full screens of failures and of a conflict; the routes                                           |
-| Day           | reads its day; goal lines; quick buttons from `preferences`                                                         |
-| Meal composer | reads from 30 days ago; ingredients `{food_id, unit_id?, amount}`; new foods and units in one `apply` with the meal |
-| Food form     | as above                                                                                                            |
-| Library       | foods only                                                                                                          |
-| Goals         | at least and at most for each nutrient; no history                                                                  |
-| Settings      | export and import of the 0.3 backup; reset; Gemini keys in `kcal-settings`                                          |
+| Screen        | What changes                                                                                                          |
+| ------------- | --------------------------------------------------------------------------------------------------------------------- |
+| App shell     | `useSnapshot`; the full screens of failures and of a conflict; the routes                                             |
+| Day           | reads its day; goal lines; quick buttons from `preferences`                                                           |
+| Meal composer | reads from 30 days ago; ingredients `{food_id, unit_id?, amount}`; new and changed foods in one `apply` with the meal |
+| Food form     | as above                                                                                                              |
+| Library       | foods only                                                                                                            |
+| Goals         | at least and at most for each nutrient; no history                                                                    |
+| Settings      | export and import of the 0.3 backup; reset; Gemini keys in `kcal-settings`                                            |
 
 ## Later (after the port)
 

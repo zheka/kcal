@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'preact/hooks';
 import { foodsByName, matchFoods, scanMatch } from '../core/foods';
 import { buildFoodTable, type FoodEntry } from '../core/nutrition';
-import { startFood } from './drafts';
+import { foodPath, startFood } from './drafts';
 import { ReadFailed } from './ReadFailed';
-import { navigate, paths } from './router';
+import { navigate } from './router';
 import { ScanButton } from './ScanButton';
 import { foodSummary, ScanChoice } from './ScanChoice';
 import { isAppFailure } from './shell';
@@ -22,7 +22,7 @@ export function LibraryScreen() {
 
   const all = foodsByName(foods);
   const shown = matchFoods(all, text);
-  const open = (food: FoodEntry) => navigate(paths.food(food.id));
+  const open = (food: FoodEntry) => navigate(foodPath(food.id));
 
   function scanned(code: string) {
     const match = scanMatch(foods!, code);
