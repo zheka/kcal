@@ -97,15 +97,31 @@ describe("a shared meal's draft", () => {
     expect(draft.rows[0]!.food_id).toBe(bread.id);
   });
 
-  it('no amount, or a unit the food lacks: the amount is empty; ml for a food in g is the base', () => {
+  it('no amount, or a unit the food lacks: empty, in its first unit; ml for a food in g is the base', () => {
     const cups = pudding.replace('"source"', '"amount":2,"amount_unit":"bowl","source"');
     const ml = butter.replace('"amount_unit":"g"', '"amount_unit":"ml"');
     const { draft } = sharedMealDraft(meal(pudding, cups, ml), [], MINUTE, ids());
+    const cup = draft.foods[0]!.units[0]!.id;
     expect(draft.rows.map((r) => [r.unit_key, r.amountText])).toEqual([
-      ['', ''],
-      ['', ''],
+      [cup, ''],
+      [cup, ''],
       ['', '8'],
     ]);
+  });
+
+  it('shared foods of one name or barcode, not in the library: one new food, the first values', () => {
+    const more = butter.replace('"amount":8', '"amount":5').replace('"fat_g":82', '"fat_g":80');
+    const { draft } = sharedMealDraft(meal(butter, toast, more), [], MINUTE, ids());
+    expect(draft.foods.map((f) => f.name)).toEqual(['масло сливочное', 'тост пшеничный']);
+    expect(draft.foods[0]!.label.per_100.fat_g).toBe(82);
+    const id = draft.foods[0]!.id;
+    expect(draft.rows.map((r) => [r.food_id, r.amountText])).toEqual([
+      [id, '8'],
+      [draft.foods[1]!.id, '1'],
+      [id, '5'],
+    ]);
+    const renamed = pudding.replace('"High Protein Hazelnut Pudding"', '"Pudding"');
+    expect(sharedMealDraft(meal(pudding, renamed), [], MINUTE, ids()).draft.foods).toHaveLength(1);
   });
 
   it('two shared foods of one library food: one food, with the first values', () => {

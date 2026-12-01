@@ -80,7 +80,7 @@ The debugging build was skipped: the first build already does something useful.
 
 ### A shared food
 
-The JSON is the whole text, or its first ` ``` ` block: the skill's answer is a summary to read,
+The JSON is the whole text, or its first ` ```json ` block (else its first ` ``` ` block): the skill's answer is a summary to read,
 then the block. [src/core/sharedFood.ts](../src/core/sharedFood.ts) reads it:
 
 - **Keys** it doesn't know are ignored. Each value is a number 0 or more; the basis is an amount
@@ -122,11 +122,12 @@ amounts ([src/core/sharedMeal.ts](../src/core/sharedMeal.ts)):
 - **Each food is held in the meal's draft**, saved with the meal (Save (+N)), as foods edited
   from a meal are: a food the library has (its barcode, else its name; the first, live first,
   a deleted one too) gets the shared values and its new units, as a "changed" food (as stored:
-  not changed); any other is a "new" food. No popup asks. Two shared foods that are the same
-  library food are one food, with the first one's values.
+  not changed); any other is a "new" food. No popup asks. Shared foods that are one food (the
+  same library food; with none, the same barcode or name, like butter in two dishes) are one
+  food, with the first one's values.
 - **The amount** is in the unit it names. `g` or `ml` is the base, either way (1 ml = 1 g, as
-  the skill's summary counts). No amount, or a unit the food doesn't have: the row is in the base
-  with the amount empty.
+  the skill's summary counts). No amount, or a unit the food doesn't have: the amount is empty,
+  in the food's first unit (else the base).
 - **A record that is not a food** (fails the reader or the checks) is left out, and a popup
   names it; with no food left, sharing failed.
 - **Alcohol:** a record with `alcohol_vol` or `alcohol_g` above 0 is not a food yet (its energy

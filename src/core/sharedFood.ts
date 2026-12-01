@@ -36,9 +36,13 @@ export interface SharedFood {
   barcode?: string;
 }
 
-/** The JSON in a shared text: its first ``` block if it has one, else all of it. */
+/**
+ * The JSON in a shared text: its first ```json block, else its first ``` block, else all of
+ * it.
+ */
 export function jsonOf(text: string): string {
-  const block = /```[a-z]*[^\S\n]*\n([\s\S]*?)```/i.exec(text);
+  const block =
+    /```json[^\S\n]*\n([\s\S]*?)```/i.exec(text) ?? /```[a-z]*[^\S\n]*\n([\s\S]*?)```/i.exec(text);
   return block ? block[1]! : text;
 }
 

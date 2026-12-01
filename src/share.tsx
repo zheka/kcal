@@ -157,12 +157,14 @@ function showFailed(): void {
 function showLeftOut(names: string[]): void {
   showPopup((close) => (
     <Popup title="Some foods left out">
-      <p>These are not foods that kcal can use:</p>
-      <ul>
-        {names.map((name, i) => (
-          <li key={i}>{name}</li>
-        ))}
-      </ul>
+      <div class="popup-text">
+        <p>These are not foods that kcal can use:</p>
+        <ul class="popup-list">
+          {names.map((name, i) => (
+            <li key={i}>{name}</li>
+          ))}
+        </ul>
+      </div>
       <button type="button" class="button primary" onClick={close}>
         OK
       </button>

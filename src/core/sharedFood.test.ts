@@ -17,9 +17,10 @@ const answer = (json: string) =>
   `**Peanut Butter Cups** (Reese's), from the label, per 42 g:\n\n- 210 kcal\n\n\`\`\`json\n${json}\n\`\`\`\n`;
 
 describe('a shared food', () => {
-  it('takes the JSON block of an answer, or all of the text', () => {
+  it('takes the JSON block of an answer (a json one first), or all of the text', () => {
     expect(jsonOf(answer('{"a":1}'))).toBe('{"a":1}\n');
     expect(jsonOf('{"a":1}')).toBe('{"a":1}');
+    expect(jsonOf('```\nnot it\n```\n```json\n{"a":1}\n```')).toBe('{"a":1}\n');
   });
 
   it('of an EU label: the name with its Russian generic name and brand; units; the barcode', () => {
