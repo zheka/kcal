@@ -191,6 +191,19 @@ select.input {
   padding-right: 8px;
 }
 
+/* A button in a form's row, shaped as its fields: a food in the meal, a nutrient's name in goals. */
+.field-button {
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 /* Forms */
 
 .form {
@@ -293,27 +306,16 @@ select.input.base {
   gap: 8px 12px;
 }
 
-/* A nutrient's name, a switch for its chart bar: its colour when the bar shows, struck when hidden. */
+/* A nutrient's name, a switch for its chart bar: in its colour when the bar shows, muted when hidden. */
 .goal-name {
   --color: var(--accent);
-  min-height: var(--tap);
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--bg);
   color: var(--muted);
-  font: inherit;
-  text-align: left;
-  text-decoration: line-through;
   white-space: nowrap;
-  cursor: pointer;
 }
 
 .goal-name[aria-pressed='true'] {
   border-color: var(--color);
-  background: var(--surface);
   color: var(--fg);
-  text-decoration: none;
 }
 
 .goal-cell {
@@ -419,15 +421,6 @@ select.input.base {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  min-height: var(--tap);
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--bg);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
 }
 
 .ingredient-name {

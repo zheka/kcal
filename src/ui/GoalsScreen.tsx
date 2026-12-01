@@ -192,7 +192,7 @@ function GoalRow({
       {/* Pressed: its bar shows in the chart. */}
       <button
         type="button"
-        class={`goal-name nutrient-${n}`}
+        class={`field-button goal-name nutrient-${n}`}
         aria-pressed={shown}
         title={shown ? 'Shown in the chart' : 'Hidden in the chart'}
         onClick={() => onToggle(n)}

@@ -216,7 +216,7 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
   last everywhere; the food form takes % vol for a food of ml. Its chart bar always shows
   (own scale, at least 50 g), to see how that works before the setting below.
 - **Which bars show** (built 2026-12-01, format 0.3.3): on the goals screen, each nutrient's
-  name is a switch for its chart bar (its colour: shown; struck: hidden), stored in
+  name is a switch for its chart bar (its colour: shown; muted: hidden), stored in
   `Preferences.hidden_nutrients`, apart from the goals; Save writes the preferences only when a
   switch changed. It decides only the chart's bars (with their `+` numbers); meal rows follow
   the goals. A nutrient with a goal can be hidden. Hidden bars do not size the scales. All
