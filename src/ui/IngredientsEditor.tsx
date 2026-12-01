@@ -76,7 +76,7 @@ export function IngredientsEditor({
             <div class="ingredient-main">
               <button
                 type="button"
-                class="ingredient-food"
+                class="field-button ingredient-food"
                 aria-label={`Edit food ${food.food.name}`}
                 onClick={() => onOpenFood(food.id)}
               >

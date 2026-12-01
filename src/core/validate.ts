@@ -180,8 +180,17 @@ class Checker {
   }
 
   preferences(value: unknown, where: string): void {
-    const rec = this.record(value, where, ['quick_buttons']);
+    const rec = this.record(value, where, ['quick_buttons'], ['hidden_nutrients']);
     if (!rec) return;
+    const hidden = given(rec, 'hidden_nutrients')
+      ? this.list(rec.hidden_nutrients, `${where}.hidden_nutrients`)
+      : null;
+    hidden?.forEach((n, i) => {
+      const at = `${where}.hidden_nutrients[${i}]`;
+      if (!NUTRIENT_FIELDS.includes(n as never))
+        this.problem(at, `not a nutrient: ${JSON.stringify(n)}`);
+      else if (hidden.indexOf(n) < i) this.problem(at, `${String(n)} is there twice`);
+    });
     this.list(rec.quick_buttons, `${where}.quick_buttons`)?.forEach((b, i) => {
       const at = `${where}.quick_buttons[${i}]`;
       const button = this.record(b, at, ['label'], ['ingredient']);

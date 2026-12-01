@@ -1,5 +1,6 @@
 import { cleanup, render } from '@testing-library/preact';
 import { afterEach, describe, expect, it } from 'vitest';
+import { NUTRIENTS } from '../config';
 import { totalsOf } from '../core/nutrition';
 import type { Goals } from '../core/types';
 import { chartScales, DayChart, takenState } from './DayChart';
@@ -90,6 +91,47 @@ describe('the day chart', () => {
     // no text for a nutrient without a goal: its bar has no line
     // one line per bar, empty without a goal
     expect(labels).toEqual(['≤ 2000', '≥ 120', '', '', '', '', '1500–2000', '']);
+  });
+
+  it('hides the bars of hidden nutrients; the shown bars alone size the scales', () => {
+    const taken = totalsOf({ protein_g: 30, carbs_g: 200, fat_g: 10 });
+    const { container } = render(
+      <DayChart goals={goals} taken={taken} hidden={['carbs_g', 'alcohol_g']} />,
+    );
+    const heights = takenHeights(container);
+    expect(Object.keys(heights)).toEqual([
+      'kcal',
+      'protein_g',
+      'fat_g',
+      'fiber_g',
+      'salt_g',
+      'water_ml',
+    ]);
+    // without carbs (200 g), the g scale is the protein goal × 1.15 = 138 g
+    expect(chartScales(goals, taken, ['protein_g', 'fat_g']).get('g')).toBeCloseTo(138);
+    expect(parseFloat(heights.protein_g!)).toBeCloseTo((100 * 30) / 138);
+    // the gap marks a change of scale between the shown bars: fat, then fiber
+    const gaps = [...container.querySelectorAll('.bar-column.new-scale')].map((c) =>
+      [...c.classList].find((x) => x.startsWith('nutrient-'))!,
+    );
+    expect(gaps).toEqual([
+      'nutrient-protein_g',
+      'nutrient-fiber_g',
+      'nutrient-salt_g',
+      'nutrient-water_ml',
+    ]);
+  });
+
+  it('shows no chart with every bar hidden, not even the meal', () => {
+    const { container } = render(
+      <DayChart
+        goals={goals}
+        taken={totalsOf({ kcal: 100 })}
+        meal={totalsOf({ kcal: 50 })}
+        hidden={NUTRIENTS}
+      />,
+    );
+    expect(container.querySelector('.chart')).toBeNull();
   });
 
   it('keeps an empty day flat', () => {

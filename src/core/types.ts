@@ -90,6 +90,11 @@ export interface QuickButton {
 /** One record. */
 export interface Preferences {
   quick_buttons: QuickButton[];
+  /**
+   * The nutrients whose bars the day chart hides, in display order, each once. Omitted:
+   * none (the chart shows every bar).
+   */
+  hidden_nutrients?: (typeof NUTRIENT_FIELDS)[number][];
 }
 
 /** The whole library: foods with their units, the goals and the preferences. */

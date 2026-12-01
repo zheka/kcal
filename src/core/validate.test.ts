@@ -225,6 +225,23 @@ describe('checkPreferences', () => {
     expect(checkPreferences({ quick_buttons: [] })).toEqual([]);
   });
 
+  it('accepts hidden nutrients, and checks each', () => {
+    expect(checkPreferences({ quick_buttons: [], hidden_nutrients: [] })).toEqual([]);
+    expect(
+      checkPreferences({ quick_buttons: [], hidden_nutrients: ['fat_g', 'alcohol_g'] }),
+    ).toEqual([]);
+    expect(
+      checkPreferences({ quick_buttons: [], hidden_nutrients: ['fat_g', 'sugar_g', 'fat_g', 1] }),
+    ).toEqual([
+      'preferences.hidden_nutrients[1]: not a nutrient: "sugar_g"',
+      'preferences.hidden_nutrients[2]: fat_g is there twice',
+      'preferences.hidden_nutrients[3]: not a nutrient: 1',
+    ]);
+    expect(checkPreferences({ quick_buttons: [], hidden_nutrients: 'fat_g' })).toEqual([
+      'preferences.hidden_nutrients: must be a list',
+    ]);
+  });
+
   it('checks each button', () => {
     expect(
       checkPreferences({

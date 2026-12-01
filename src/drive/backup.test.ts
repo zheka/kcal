@@ -140,7 +140,7 @@ describe('Drive backup: set up', () => {
     expect(await drive.create(ME, ' mine ')).toBeUndefined();
     const [token, name, text] = api.create.mock.calls[0]!;
     expect([token, name]).toEqual(['fresh', 'mine.json']);
-    expect(JSON.parse(text)).toMatchObject({ exported_at: NOW, version: 'kcal 0.3.2' });
+    expect(JSON.parse(text)).toMatchObject({ exported_at: NOW, version: 'kcal 0.3.3' });
     expect(kept()).toEqual(setup({ last_backup_at: NOW }));
     expect(view(drive)).toMatchObject({ kind: 'working', status: 'ok' });
   });
