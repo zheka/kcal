@@ -71,6 +71,24 @@ describe('the draft of a food', () => {
     expect(readDraft(foodDraft(egg), [egg]).warnings).toEqual(new Map());
   });
 
+  it('takes alcohol in % vol for a food of ml, the same per any amount; in g for a food of g', () => {
+    const beer = { ...newFoodDraft('f:beer', { name: 'beer' }), isMl: true, basis: '500' };
+    const typed = readDraft(values(beer, { kcal: '215', alcohol_g: '5' }), []).food!;
+    expect(typed.label.per_100).toEqual({ kcal: 43, alcohol_g: 3.945 });
+    expect(foodDraft(typed).values.alcohol_g).toBe('5');
+    const cake = { ...newFoodDraft('f:cake', { name: 'rum cake' }), basis: '50' };
+    const inG = readDraft(values(cake, { kcal: '200', alcohol_g: '1' }), []).food!;
+    expect(inG.label.per_100).toEqual({ kcal: 400, alcohol_g: 2 });
+    expect(foodDraft(inG).values.alcohol_g).toBe('2');
+  });
+
+  it('reads back any stored grams of alcohol unchanged through % vol', () => {
+    for (let g = 0; g <= 78.9; g = Math.round((g + 0.137) * 1000) / 1000) {
+      const f = food('drink', { kcal: 1, alcohol_g: g }, { is_base_in_ml: true });
+      expect(readDraft(foodDraft(f), []).food!.label.per_100.alcohol_g).toBe(g);
+    }
+  });
+
   it('keeps g or ml as typed: the switch changes no number', () => {
     const { food } = readDraft({ ...foodDraft(egg), isMl: true }, []);
     expect(food!.label).toEqual({ is_base_in_ml: true, per_100: egg.label.per_100 });
@@ -139,6 +157,7 @@ describe('a fill from a barcode', () => {
         fiber_g: '',
         salt_g: '',
         water_ml: '',
+        alcohol_g: '',
       },
       basis: '100',
     });
@@ -186,6 +205,16 @@ describe('the checks of the values', () => {
       new Map([['values', 'The values weigh 112 g per 100 g: check for a typo']]),
     );
     expect(read({ kcal: '900', protein_g: '50', fat_g: '62' }, true).errors.size).toBe(0);
+  });
+
+  it('counts alcohol 7 kcal a gram; does not save over 100 % vol', () => {
+    // Lager: 43 kcal, 0.5 g protein, 3.6 g carbs, 5 % vol (3.945 g): 44 kcal from the macros.
+    const lager = { kcal: '43', protein_g: '0.5', fat_g: '0', carbs_g: '3.6', alcohol_g: '5' };
+    expect(read(lager, true).warnings.size).toBe(0);
+    expect(read({ kcal: '250', alcohol_g: '100' }, true).errors.size).toBe(0);
+    expect(read({ kcal: '250', alcohol_g: '400' }, true).errors).toEqual(
+      new Map([['value.alcohol_g', 'Over 100 % vol: check for a typo']]),
+    );
   });
 
   it('warns about salt over 5 g per 100', () => {

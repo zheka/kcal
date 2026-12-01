@@ -111,7 +111,7 @@ test('a scan in the meal with no match: a new food, filled; Done puts it in the 
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-meal.png` });
   await page.getByRole('button', { name: 'Save (+1)' }).click();
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
-  await expect(page.locator('.meal-row')).toHaveCount(7);
+  await expect(page.locator('.meal-row')).toHaveCount(8);
   // saved with the meal: in the library
   await page.goto('#/library');
   await expect(page.getByText('Skyr Natur (Arla)')).toBeVisible();

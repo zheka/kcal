@@ -130,8 +130,8 @@ amounts ([src/core/sharedMeal.ts](../src/core/sharedMeal.ts)):
   in the food's first unit (else the base).
 - **A record that is not a food** (fails the reader or the checks) is left out, and a popup
   names it; with no food left, sharing failed.
-- **Alcohol:** a record with `alcohol_vol` or `alcohol_g` above 0 is not a food yet (its energy
-  is not in kcal from the macros); this goes when the app has alcohol.
+- **Alcohol:** `alcohol_g`, else `alcohol_vol` × 0.789, as any value ([food-data.md](food-data.md));
+  a drink over 0.5 % vol gets no water, `hydration` or not.
 
 **Next: Eat in the food form.** A button that opens a new meal (now) with this food as its one
 row:

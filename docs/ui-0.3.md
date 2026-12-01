@@ -212,9 +212,9 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 - After a merge, the form highlights the fields that the other window changed.
 - Undelete a unit in the food form (a second tap on its deleted line).
 - A store of Open Food Facts data, by barcode: an added store, so no move.
-- **Alcohol** (proposed 2026-11-30, [food-data.md](food-data.md)): `alcohol_g` in `Nutrients`,
-  per 100 of the base, a field in the food form; kcal stays what it is (it includes alcohol's
-  energy). A goal like any nutrient (an "at most" is the likely one).
+- **Alcohol** (built 2026-12-01, [food-data.md](food-data.md)): `alcohol_g` in `Nutrients`,
+  last everywhere; the food form takes % vol for a food of ml. Its chart bar always shows
+  (own scale, at least 50 g), to see how that works before the setting below.
 - **Which nutrients show** (proposed with alcohol, which would clutter every screen for few
   meals): a setting with the nutrients and a switch each, in `Preferences`. It decides the
   chart's bars, the `+` numbers and the values line of meal rows; hidden nutrients are still

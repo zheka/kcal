@@ -44,6 +44,22 @@ describe('a shared food', () => {
     });
   });
 
+  it('of a drink with alcohol: g from % vol, its energy in kcal, no water', () => {
+    const beer = `{"name_ru":"пиво светлое","hydration":true,"basis_unit":"ml","basis_amount":500,"source":"estimate","fat_g":0,"carbs_g":18,"protein_g":2.5,"alcohol_vol":5}`;
+    expect(readSharedFood(beer)!.per100).toEqual({
+      kcal: 44.015,
+      protein_g: 0.5,
+      fat_g: 0,
+      carbs_g: 3.6,
+      alcohol_g: 3.945,
+    });
+    const grams = beer.replace('"alcohol_vol":5', '"alcohol_g":20');
+    expect(readSharedFood(grams)!.per100.alcohol_g).toBe(4);
+    // Alcohol-free (0.5 % vol or less) is a drink for its water.
+    const free = beer.replace('"alcohol_vol":5', '"alcohol_vol":0.5');
+    expect(readSharedFood(free)!.per100.water_ml).toBe(95.506);
+  });
+
   it('of a US label per serving: per 100 g, carbs without fiber, salt from sodium', () => {
     const food = readSharedFood(answer(cups))!;
     expect(food.name).toBe("конфеты Peanut Butter Cups (Reese's)");

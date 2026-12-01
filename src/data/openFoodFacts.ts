@@ -1,3 +1,4 @@
+import { alcoholGrams } from '../core/checks.ts';
 import type { Nutrients } from '../core/types.ts';
 import { cleanText, nameKey } from '../core/text.ts';
 import { withRetries } from './retry.ts';
@@ -168,8 +169,8 @@ export function parseProduct(json: unknown, code: string, language?: string): Lo
 
 /**
  * The label values we track, per 100 g or ml: kcal (from kJ when only that is given), the
- * macros, fiber and salt (from sodium when only that is given: salt = sodium × 2.5). Open
- * Food Facts gives no water.
+ * macros, fiber, salt (from sodium when only that is given: salt = sodium × 2.5) and alcohol
+ * (Open Food Facts gives it as % vol). Open Food Facts gives no water.
  */
 function per100(nutriments: Record<string, unknown>): Nutrients {
   const get = (key: string) => number(nutriments[key]);
@@ -190,6 +191,8 @@ function per100(nutriments: Record<string, unknown>): Nutrients {
   const sodium = get('sodium_100g');
   if (salt !== undefined) values.salt_g = salt;
   else if (sodium !== undefined) values.salt_g = sodium * 2.5;
+  const alcohol = get('alcohol_100g');
+  if (alcohol !== undefined) values.alcohol_g = alcoholGrams(alcohol);
   return values;
 }
 

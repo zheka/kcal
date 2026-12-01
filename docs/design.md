@@ -33,15 +33,15 @@ still undecided.
 
 ## Concepts
 
-| Concept      | Meaning                                                                |
-| ------------ | ---------------------------------------------------------------------- |
-| **Nutrient** | a quantity in food: `kcal`, `protein`, `fat`, `carbs`, `fiber`, `salt` |
-| **Food**     | something with nutrients per 100 g or per 100 ml, from its label       |
-| **Unit**     | a way to measure a food: `g` or `ml` (its base), `piece`, `cup`        |
-| **Meal**     | a logged entry: foods taken together, at a date and time               |
-| **Water**    | a nutrient (ml): the water in drinks, counted towards a daily goal     |
-| **Goals**    | daily ranges per nutrient                                              |
-| **Weight**   | my body weight, at most one value per day                              |
+| Concept      | Meaning                                                                                    |
+| ------------ | ------------------------------------------------------------------------------------------ |
+| **Nutrient** | a quantity in food: `kcal`, `protein`, `fat`, `carbs`, `fiber`, `salt`, `water`, `alcohol` |
+| **Food**     | something with nutrients per 100 g or per 100 ml, from its label                           |
+| **Unit**     | a way to measure a food: `g` or `ml` (its base), `piece`, `cup`                            |
+| **Meal**     | a logged entry: foods taken together, at a date and time                                   |
+| **Water**    | a nutrient (ml): the water in drinks, counted towards a daily goal                         |
+| **Goals**    | daily ranges per nutrient                                                                  |
+| **Weight**   | my body weight, at most one value per day                                                  |
 
 The data model is in [storage.md](storage.md#the-data). The sections below still say
 "product" and "recipe" (0.2): a product is a food now, and 0.3 has no recipes.

@@ -1,5 +1,5 @@
 import { BASES, GRAMS, MILLILITRES, NUTRIENTS, type Base, type Nutrient } from '../config';
-import { checkValues } from './checks';
+import { alcoholGrams, alcoholVol, checkValues } from './checks';
 import { roundStored } from './decimal';
 import { formatNumber, parseNumber } from './format';
 import { cleanText, nameKey } from './text';
@@ -49,8 +49,22 @@ const BASE_BASIS = '100';
 
 const textOf = (n: number | undefined) => (n === undefined ? '' : formatNumber(n, 3));
 
-function valueTexts(values: Nutrients = {}): Record<Nutrient, string> {
-  return Object.fromEntries(NUTRIENTS.map((n) => [n, textOf(values[n])])) as Record<
+/**
+ * Alcohol in a food of ml is typed as % vol, as a bottle gives it (docs/food-data.md), and
+ * stored as g per 100 ml; in a food of g, as g like every other value.
+ */
+export const isAlcoholVol = (n: Nutrient, isMl: boolean) => isMl && n === 'alcohol_g';
+
+/**
+ * A value per 100 as the form shows it. % vol has 3 decimals: read back, it gives the same
+ * stored grams (3.9 g → 4.943 % vol → 3.9 g); a label's 5 % vol shows as 5.
+ */
+export function valueText(n: Nutrient, x: number | undefined, isMl: boolean): string {
+  return x !== undefined && isAlcoholVol(n, isMl) ? textOf(alcoholVol(x)) : textOf(x);
+}
+
+function valueTexts(values: Nutrients, isMl: boolean): Record<Nutrient, string> {
+  return Object.fromEntries(NUTRIENTS.map((n) => [n, valueText(n, values[n], isMl)])) as Record<
     Nutrient,
     string
   >;
@@ -77,7 +91,7 @@ export function foodDraft(food: Food, old: Food | undefined = food): FoodDraft {
     id: food.id,
     name: food.name,
     isMl: food.label.is_base_in_ml,
-    values: valueTexts(food.label.per_100),
+    values: valueTexts(food.label.per_100, food.label.is_base_in_ml),
     basis: BASE_BASIS,
     units: food.units.map(unitDraft),
     barcodes: [...food.barcodes],
@@ -92,7 +106,7 @@ export function newFoodDraft(id: string, { name = '', scan = '' } = {}): FoodDra
     id,
     name,
     isMl: false,
-    values: valueTexts(),
+    values: valueTexts({}, false),
     basis: BASE_BASIS,
     units: [],
     barcodes: [],
@@ -116,7 +130,7 @@ export function fillDraft(draft: FoodDraft, fill: LabelFill): FoodDraft {
     ...draft,
     name: fill.name,
     isMl: fill.isMl,
-    values: valueTexts(fill.per100),
+    values: valueTexts(fill.per100, fill.isMl),
     basis: BASE_BASIS,
   };
 }
@@ -224,7 +238,9 @@ export function readDraft(draft: FoodDraft, others: readonly Food[]): DraftCheck
   const per_100: Nutrients = {};
   for (const n of NUTRIENTS) {
     const x = typed[n];
-    if (x !== undefined) per_100[n] = roundStored((x * 100) / per);
+    if (x === undefined) continue;
+    // % vol is a share of the drink, the same per any amount of it.
+    per_100[n] = roundStored(isAlcoholVol(n, draft.isMl) ? alcoholGrams(x) : (x * 100) / per);
   }
   // The values' checks, once every typed value is a number.
   if (![...errors.keys()].some((k) => k.startsWith('value.'))) {
@@ -240,6 +256,8 @@ export function readDraft(draft: FoodDraft, others: readonly Food[]): DraftCheck
           'value.kcal',
           `The macros give about ${formatNumber(c.fromMacros, 0)} kcal per 100 ${baseName(draft.isMl)}: check for a typo`,
         );
+      } else if (c.kind === 'alcohol') {
+        errors.set('value.alcohol_g', 'Over 100 % vol: check for a typo');
       } else
         warnings.set(
           'value.salt_g',

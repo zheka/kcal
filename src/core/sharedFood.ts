@@ -1,7 +1,7 @@
 import { NUTRIENTS } from '../config';
-import { checkValues, kcalFromMacros, solids } from './checks';
+import { alcoholGrams, checkValues, kcalFromMacros, solids } from './checks';
 import { roundStored } from './decimal';
-import { foodDraft, newFoodDraft, type FoodDraft } from './foodDraft';
+import { foodDraft, newFoodDraft, valueText, type FoodDraft } from './foodDraft';
 import { foodsWithBarcode, liveFirst } from './foods';
 import { formatNumber } from './format';
 import type { FoodEntry, FoodTable } from './nutrition';
@@ -17,7 +17,10 @@ import type { Food, Nutrients } from './types';
  * - kcal: `calories_kcal`, else `energy_kj` / 4.184, else from the macros (fiber 0 if not given)
  * - carbs: `carbs_g`, else `carbs_and_fiber_g` − `fiber_g`, else `carbs_and_fiber_g`
  * - salt: `salt_g`, else `sodium_mg` × 2.5 / 1000
- * - water: for `hydration: true`, the amount less protein, fat, carbs, fiber and salt
+ * - alcohol: `alcohol_g`, else `alcohol_vol` (% vol) × 0.789 g per 100 ml (per 100 g of a
+ *   drink, the same)
+ * - water: for `hydration: true`, the amount less protein, fat, carbs, fiber and salt; none for
+ *   a drink with alcohol (over 0.5 % vol)
  *
  * Keys it doesn't know are ignored. The food then passes the checks of every food (checks.ts);
  * if it doesn't, or a value is not a number, or there is no kcal, it is not a food.
@@ -124,19 +127,12 @@ export function readShared(shared: string): Shared | undefined {
   return food && { kind: 'food', food };
 }
 
-/**
- * Alcohol: not yet a value of a food, and its energy is not in kcal from the macros: a drink
- * with alcohol is not a food the app can use yet.
- */
-const ALCOHOL_KEYS = ['alcohol_vol', 'alcohol_g'] as const;
+/** A drink above this % vol is alcoholic: it gives no water (docs/food-data.md). */
+const ALCOHOL_FREE_VOL = 0.5;
 
 /** One shared record as a food; none if it is not one. */
 function readRecord(data: unknown): SharedFood | undefined {
   if (!isObject(data)) return undefined;
-  for (const key of ALCOHOL_KEYS) {
-    const alcohol = amount(data, key);
-    if (alcohol !== undefined && alcohol !== 0) return undefined;
-  }
 
   const basis = amount(data, 'basis_amount');
   const unit = data.basis_unit;
@@ -152,6 +148,8 @@ function readRecord(data: unknown): SharedFood | undefined {
     'fiber_g',
     'salt_g',
     'sodium_mg',
+    'alcohol_g',
+    'alcohol_vol',
   ] as const;
   const v: Partial<Record<(typeof keys)[number], number>> = {};
   for (const key of keys) {
@@ -173,13 +171,17 @@ function readRecord(data: unknown): SharedFood | undefined {
   }
   if (v.salt_g !== undefined) given.salt_g = v.salt_g;
   else if (v.sodium_mg !== undefined) given.salt_g = (v.sodium_mg * SALT_PER_SODIUM) / 1000;
+  if (v.alcohol_g !== undefined) given.alcohol_g = v.alcohol_g;
+  else if (v.alcohol_vol !== undefined)
+    given.alcohol_g = (alcoholGrams(v.alcohol_vol) * basis) / 100;
   const kcal =
     v.calories_kcal ?? (v.energy_kj !== undefined ? v.energy_kj / KJ_PER_KCAL : undefined);
   const scale = 100 / basis;
   const fromMacros = kcalFromMacros(given);
   if (kcal !== undefined) given.kcal = kcal;
   else if (fromMacros !== undefined) given.kcal = fromMacros;
-  if (data.hydration === true) {
+  const alcoholic = ((given.alcohol_g ?? 0) * 100) / basis > alcoholGrams(ALCOHOL_FREE_VOL);
+  if (data.hydration === true && !alcoholic) {
     const water = basis - solids(given);
     if (water >= 0) given.water_ml = water;
   }
@@ -213,7 +215,7 @@ function readRecord(data: unknown): SharedFood | undefined {
   };
 }
 
-const valueText = (x: number | undefined) => (x === undefined ? '' : formatNumber(x, 3));
+const sizeText = (x: number) => formatNumber(x, 3);
 
 /**
  * The form's draft of a shared food: a new food (`stored` none), or a stored one with the shared
@@ -230,7 +232,7 @@ export function sharedDraft(
   draft.isMl = shared.isMl;
   for (const n of NUTRIENTS) {
     const x = shared.per100[n];
-    if (x !== undefined) draft.values[n] = valueText(x);
+    if (x !== undefined) draft.values[n] = valueText(n, x, shared.isMl);
     else if (!keep) draft.values[n] = '';
   }
   const names = new Set(
@@ -239,7 +241,7 @@ export function sharedDraft(
   for (const u of shared.units) {
     if (names.has(nameKey(u.name))) continue;
     names.add(nameKey(u.name));
-    draft.units.push({ id: newId(), name: u.name, sizeText: valueText(u.size) });
+    draft.units.push({ id: newId(), name: u.name, sizeText: sizeText(u.size) });
   }
   if (shared.barcode && !draft.barcodes.includes(shared.barcode)) {
     draft.barcodes = [...draft.barcodes, shared.barcode];

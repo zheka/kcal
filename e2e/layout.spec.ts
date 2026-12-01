@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, expectNoHorizontalScroll, expectOnScreen, test } from './fixtures';
 
 /** The sample's quick buttons, by their accessible names: 💧 water, then 🍽️ an empty meal. */
@@ -16,9 +17,9 @@ test.describe('day screen', () => {
       expect(box.width, `${name} is too small to tap`).toBeGreaterThanOrEqual(48);
     }
     await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
-    await expect(page.getByRole('img')).toHaveCount(7);
+    await expect(page.getByRole('img')).toHaveCount(8);
     const rows = page.locator('.meal-row');
-    await expect(rows).toHaveCount(6);
+    await expect(rows).toHaveCount(7);
     for (const row of await rows.all()) await expectOnScreen(row);
     for (const name of QUICK) {
       const button = page.getByRole('button', { name });
@@ -37,8 +38,9 @@ test.describe('day screen', () => {
       QUICK.map(async (name) => (await page.getByRole('button', { name }).boundingBox())!),
     );
     // the last one at the bottom, within thumb reach, on the right edge
-    expect(915 - (eat!.y + eat!.height)).toBeLessThan(40);
-    expect(412 - (eat!.x + eat!.width)).toBeLessThan(24);
+    const screen = page.viewportSize()!;
+    expect(screen.height - (eat!.y + eat!.height)).toBeLessThan(40);
+    expect(screen.width - (eat!.x + eat!.width)).toBeLessThan(24);
     expect(water!.y + water!.height).toBeLessThan(eat!.y);
     expect(water!.x + water!.width).toBeCloseTo(eat!.x + eat!.width, 0);
     // round
@@ -47,10 +49,19 @@ test.describe('day screen', () => {
 
   test('lets the last meal scroll clear of the quick buttons', async ({ seeded: page }) => {
     await page.goto('#/');
+    // Scrolls once the day is there: on a short screen, earlier is not the bottom.
+    await expect(page.locator('.meal-row')).toHaveCount(7);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const last = (await page.locator('.meal-row').last().boundingBox())!;
     const top = (await page.getByRole('button', { name: QUICK[0] }).boundingBox())!;
     expect(last.y + last.height).toBeLessThanOrEqual(top.y);
+  });
+
+  test('gives each bar an equal column, its bar as wide, and its name and number room', async ({
+    seeded: page,
+  }) => {
+    await page.goto('#/');
+    await expectChartFits(page);
   });
 
   test('shows meal rows on one line each', async ({ seeded: page }) => {
@@ -62,12 +73,48 @@ test.describe('day screen', () => {
   });
 });
 
+/**
+ * The chart's columns are equal, and each bar fills its column (none wider: no overlap). The
+ * names, the numbers and what the meal adds don't touch their neighbours' and stay on screen:
+ * a name too long, or one bar too many, fails here.
+ */
+async function expectChartFits(page: Page) {
+  const columns = page.locator('.bar-column');
+  const boxes = async (selector: string) =>
+    Promise.all((await page.locator(selector).all()).map(async (e) => (await e.boundingBox())!));
+  const tracks = await boxes('.bar-track');
+  expect(tracks).toHaveLength(await columns.count());
+  for (const t of tracks) expect(t.width).toBeCloseTo(tracks[0]!.width, 1);
+  for (let i = 1; i < tracks.length; i++) {
+    expect(tracks[i]!.x, 'bars overlap').toBeGreaterThanOrEqual(
+      tracks[i - 1]!.x + tracks[i - 1]!.width + 4,
+    );
+  }
+  const width = page.viewportSize()!.width;
+  for (const selector of ['.bar-label', '.bar-numbers', '.bar-meal-value']) {
+    // .bar-goal-text: not yet (a range such as 1500–2000 is wider than a column).
+    const texts = await boxes(selector);
+    for (let i = 0; i < texts.length; i++) {
+      const b = texts[i]!;
+      expect(b.x, `${selector} ${i} off screen`).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, `${selector} ${i} off screen`).toBeLessThanOrEqual(width);
+      if (i > 0) {
+        const a = texts[i - 1]!;
+        expect(b.x, `${selector} ${i - 1} and ${i} touch`).toBeGreaterThanOrEqual(
+          a.x + a.width + 2,
+        );
+      }
+    }
+  }
+}
+
 test.describe('meal composer', () => {
   test('shows the chart, every ingredient with its amount and unit, and Save', async ({
     seeded: page,
   }) => {
     await page.goto('#/meal/m4');
     await expectNoHorizontalScroll(page);
+    await expectChartFits(page);
     for (const food of ['chicken breast', 'basmati rice, cooked', 'olive oil']) {
       await expectOnScreen(page.getByLabel(`Amount of ${food}`));
       await expectOnScreen(page.getByLabel(`Unit of ${food}`));
@@ -101,10 +148,10 @@ test.describe('meal composer', () => {
     await expect(page.getByLabel('Amount of water')).toHaveValue('250');
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
-    await expect(page.locator('.meal-row')).toHaveCount(7);
+    await expect(page.locator('.meal-row')).toHaveCount(8);
     // saved: still there after a reload
     await page.reload();
-    await expect(page.locator('.meal-row')).toHaveCount(7);
+    await expect(page.locator('.meal-row')).toHaveCount(8);
   });
 
   test('fades the chip row’s edges where there are more chips to swipe to', async ({
@@ -149,7 +196,7 @@ test.describe('meal composer', () => {
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     await save.click();
     await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
-    await expect(page.locator('.meal-row')).toHaveCount(7);
+    await expect(page.locator('.meal-row')).toHaveCount(8);
   });
 });
 
@@ -164,6 +211,7 @@ test.describe('forms', () => {
       'Carbs (g)',
       'Fiber (g)',
       'Water (ml)',
+      'Alcohol (% vol)',
       'Per amount',
     ]) {
       await expectOnScreen(page.getByLabel(label, { exact: true }));
@@ -188,7 +236,7 @@ test.describe('forms', () => {
       await expectOnScreen(close);
       // the traditional place and a full tap target: the top-right corner, at least 48 × 48
       const box = (await close.boundingBox())!;
-      expect(412 - (box.x + box.width)).toBeLessThan(16);
+      expect(page.viewportSize()!.width - (box.x + box.width)).toBeLessThan(16);
       expect(box.y).toBeLessThan(16);
       expect(box.width).toBeGreaterThanOrEqual(48);
       expect(box.height).toBeGreaterThanOrEqual(48);

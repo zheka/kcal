@@ -74,6 +74,14 @@ describe('parseProduct', () => {
     expect(data(product({})).per100).not.toHaveProperty('salt_g');
   });
 
+  it('gives alcohol in g from its % vol', () => {
+    const beer = {
+      status: 1,
+      product: { product_name: 'Pils', nutriments: { alcohol_100g: 4.9 } },
+    };
+    expect(data(beer).per100.alcohol_g).toBeCloseTo(3.8661, 6);
+  });
+
   it('recognises drinks, whose values are per 100 ml', () => {
     const milk = { status: 1, product: { product_name: 'Milch 1.5%', quantity: '1 l' } };
     expect(data(milk)).toMatchObject({ liquid: true, per100: {} });
