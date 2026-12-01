@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, expectNoHorizontalScroll, expectOnScreen, test } from './fixtures';
 
 /** The sample's quick buttons, by their accessible names: 💧 water, then 🍽️ an empty meal. */
@@ -53,6 +54,13 @@ test.describe('day screen', () => {
     expect(last.y + last.height).toBeLessThanOrEqual(top.y);
   });
 
+  test('gives each bar an equal column, its bar as wide, and its name and number room', async ({
+    seeded: page,
+  }) => {
+    await page.goto('#/');
+    await expectChartFits(page);
+  });
+
   test('shows meal rows on one line each', async ({ seeded: page }) => {
     await page.goto('#/');
     for (const row of await page.locator('.meal-totals').all()) {
@@ -62,12 +70,47 @@ test.describe('day screen', () => {
   });
 });
 
+/**
+ * The chart's columns are equal, and each bar fills its column (none wider: no overlap). The
+ * names, the numbers and what the meal adds don't touch their neighbours' and stay on screen:
+ * a name too long, or one bar too many, fails here.
+ */
+async function expectChartFits(page: Page) {
+  const columns = page.locator('.bar-column');
+  const boxes = async (selector: string) =>
+    Promise.all((await page.locator(selector).all()).map(async (e) => (await e.boundingBox())!));
+  const tracks = await boxes('.bar-track');
+  expect(tracks).toHaveLength(await columns.count());
+  for (const t of tracks) expect(t.width).toBeCloseTo(tracks[0]!.width, 1);
+  for (let i = 1; i < tracks.length; i++) {
+    expect(tracks[i]!.x, 'bars overlap').toBeGreaterThanOrEqual(
+      tracks[i - 1]!.x + tracks[i - 1]!.width + 4,
+    );
+  }
+  const width = page.viewportSize()!.width;
+  for (const selector of ['.bar-label', '.bar-numbers', '.bar-meal-value']) {
+    const texts = await boxes(selector);
+    for (let i = 0; i < texts.length; i++) {
+      const b = texts[i]!;
+      expect(b.x, `${selector} ${i} off screen`).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, `${selector} ${i} off screen`).toBeLessThanOrEqual(width);
+      if (i > 0) {
+        const a = texts[i - 1]!;
+        expect(b.x, `${selector} ${i - 1} and ${i} touch`).toBeGreaterThanOrEqual(
+          a.x + a.width + 2,
+        );
+      }
+    }
+  }
+}
+
 test.describe('meal composer', () => {
   test('shows the chart, every ingredient with its amount and unit, and Save', async ({
     seeded: page,
   }) => {
     await page.goto('#/meal/m4');
     await expectNoHorizontalScroll(page);
+    await expectChartFits(page);
     for (const food of ['chicken breast', 'basmati rice, cooked', 'olive oil']) {
       await expectOnScreen(page.getByLabel(`Amount of ${food}`));
       await expectOnScreen(page.getByLabel(`Unit of ${food}`));
