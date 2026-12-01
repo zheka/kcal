@@ -80,6 +80,8 @@ test.describe('day screen', () => {
  */
 async function expectChartFits(page: Page) {
   const columns = page.locator('.bar-column');
+  // The chart draws after the screen reads its data: wait for it before measuring.
+  await expect(page.locator('.bar-track').first()).toBeVisible();
   const boxes = async (selector: string) =>
     Promise.all((await page.locator(selector).all()).map(async (e) => (await e.boundingBox())!));
   const tracks = await boxes('.bar-track');
