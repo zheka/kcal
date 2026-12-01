@@ -21,7 +21,10 @@ What the app stores (Regulation (EU) No 1169/2011):
   salatrims) has no field either: they come with labels that print kcal, or are too small to
   matter. Alcohol is the one that matters without a label: drinks over 1.2 % need no nutrition
   table, and a bar's drink has none.
-- **Alcohol** is stored in g (planned: the app has no field for it yet, 2026-11-30).
+- **Alcohol** is stored in g per 100 of the base: a day's total and a goal are in grams (a
+  standard drink is 10 g). **The food form takes % vol for a food of ml**, as a bottle prints
+  it, and turns it into g (× 0.789, the same per any amount); a food of g takes g. Open Food
+  Facts gives % vol too.
 - **Salt, not sodium:** salt = sodium × 2.5.
 - **Water only from drinks the source marks as hydration**, by their water content. Water in
   food doesn't count: the goal is hydration, and only a drink's amount says it reliably.
@@ -128,7 +131,8 @@ Then everything is per 100 of the base.
   plant matter (meat, fish, eggs, plain dairy, oil, water, tea) → `0`.
 - **Salt:** as the source gives it. Salt added in cooking, amount unknown → left out.
 - **Alcohol:** `alcohol_vol` from a bottle, a menu or a typical value ("lager about 5 %"),
-  `alcohol_g` from a reference. Left out for drinks without alcohol.
+  `alcohol_g` from a reference. Left out for drinks without alcohol. A drink over 0.5 % vol
+  gets no water, even with `hydration: true`.
 - **`< 0.5`, `< 0.1`, `Spuren`** → `0`. **Numbers** as precise as the source, never rounded.
 
 ### Source and notes
@@ -177,9 +181,10 @@ An **error** means the food can't be saved (a shared one fails):
 2. **Mass:** protein + fat + carbs + fiber + salt + alcohol over 110 g per 100 g (grams only: a syrup
    can weigh more than 100 g per 100 ml).
 3. **More fiber than carbs with fiber.**
+4. **Alcohol over 100 % vol** (a food of ml; for a food of g, the mass check covers it).
 
 A **warning** is shown and the food saves all the same:
 
-4. **kcal against the macros** don't agree. Sweeteners such as erythritol (near 0) are not in
+5. **kcal against the macros** don't agree. Sweeteners such as erythritol (near 0) are not in
    the macros, nor is alcohol when the label doesn't give it, so a real label can miss; a pack's values stay as printed.
-5. **Salt over 5 g per 100 g:** plausible only for salt, stock, soy sauce, cured fish or ham.
+6. **Salt over 5 g per 100 g:** plausible only for salt, stock, soy sauce, cured fish or ham.
