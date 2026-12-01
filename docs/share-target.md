@@ -3,10 +3,12 @@
 The plan for making the installed app a target in Android's share sheet: a photo from Photos,
 text or a link from Chrome, a file from Files.
 
-Status (2026-11-30): **a food shared as JSON** (the report-food-values skill,
+Status (2026-12-01): **a food shared as JSON** (the report-food-values skill,
 [gemini/report-food-values/SKILL.md](../gemini/report-food-values/SKILL.md)) opens a food form with
-it, unsaved: a new food, or one already in the library. Anything else gets a popup that says
-sharing failed. Not yet tried on the phone.
+it, unsaved: a new food, or one already in the library. **A meal shared as JSON** (the
+report-food skill, [gemini/report-food/SKILL.md](../gemini/report-food/SKILL.md)) opens a new
+meal, now, with its foods, unsaved. Anything else gets a popup that says sharing failed. Not yet
+tried on the phone.
 
 ## How receiving a share works
 
@@ -105,49 +107,41 @@ same); units of a new name and the barcode are added.
 
 **Landing.** The 303 lands on `#/` (today), and `share.tsx` then opens `#/new-food` (or the
 food's form): Back from
-the form goes to today. Later a meal share opens `#/new-meal` (today's) the same way; the worker
+the form goes to today. A meal share opens `#/new-meal` (today's) the same way; the worker
 never picks the screen.
 
-## Next: a shared meal
+### A shared meal
 
-Planned (2026-11-30), not built. The skill is
-[gemini/report-food/SKILL.md](../gemini/report-food/SKILL.md); report-food-values stays beside
-it for now.
+**Two formats, told apart by their shape:** `{"foods":[…]}` is a meal; anything else is read as
+one food record (above). Each record of a meal is that record, plus `dish_ru` (read, not stored
+until dishes exist) and how much was eaten: `amount` and `amount_unit` (`g`, `ml`, or the
+`name_en` of one of its units). A meal always opens the meal editor, even with one food or no
+amounts ([src/core/sharedMeal.ts](../src/core/sharedMeal.ts)):
 
-**One format, and the skill doesn't decide what it is for.** The answer is always
-`{"foods":[…]}`. Each food is the record above, plus `dish_ru` (the dish it belongs to,
-optional) and `total_amount` (how much was eaten, in its `basis_unit`). The skill gives an
-amount when it sees or reads one: a served dish, a whole pack or item, "I ate…" in a text; not
-for a label alone, or a text that only asks to save a food. The bare food record, the old
-skill's answer, is no longer read.
+- **A new meal, now** (`#/new-meal`), a row for each food in the shared order.
+- **Each food is held in the meal's draft**, saved with the meal (Save (+N)), as foods edited
+  from a meal are: a food the library has (its barcode, else its name; the first, live first,
+  a deleted one too) gets the shared values and its new units, as a "changed" food (as stored:
+  not changed); any other is a "new" food. No popup asks. Two shared foods that are the same
+  library food are one food, with the first one's values.
+- **The amount** is in the unit it names. `g` or `ml` is the base, either way (1 ml = 1 g, as
+  the skill's summary counts). No amount, or a unit the food doesn't have: the row is in the base
+  with the amount empty.
+- **A record that is not a food** (fails the reader or the checks) is left out, and a popup
+  names it; with no food left, sharing failed.
+- **Alcohol:** a record with `alcohol_vol` or `alcohol_g` above 0 is not a food yet (its energy
+  is not in kcal from the macros); this goes when the app has alcohol.
 
-**What was shared decides the screen:**
+**Next: Eat in the food form.** A button that opens a new meal (now) with this food as its one
+row:
 
-- **Several foods: a meal.** A new meal (now) opens in the meal editor. Its rows are the foods
-  in their order, each with `total_amount` in the base unit (none: the amount is empty). Each
-  food is New food or My food (a library food the share matches, opened and filled in with the
-  shared values), held in the meal's draft and saved with the meal (Save (+N)), as foods edited
-  from a meal are now. `dish_ru` is read but not stored until dishes exist.
-- **One food: the food form,** as now (new, or a library match), with or without an amount.
-  If you meant it as a meal, **Eat** takes you there (below).
-
-**To try if the routing guesses wrong:** `eaten_amount` instead of `total_amount`, given only
-when the food was eaten or served (a plate, "I ate…", "drank a can of this"), never for a pack
-merely seen; the pack's size goes in `units`. Then one food with an amount opens a meal, one
-without opens the food form, and Eat starts at 1 × the first unit. Decided from experiments.
-
-**Eat in the food form.** A button that opens a new meal (now) with this food as its one row:
-
-- the amount is the shared `total_amount`, else empty for you to type;
+- the amount is empty for you to type;
 - the food goes as the form has it: unchanged, it is a plain row. As a draft (a new food, or
   a library food with edits), it moves into the meal's draft as a food the meal makes or
   changes, shown as "new" or "changed" and saved with the meal, the way the meal editor already
   holds food edits;
 - the food form is replaced: Back from the meal goes where Back from the form would have gone;
 - it is on every food form, not only a shared one: "eat this" from the library is the same act.
-
-It makes the one-food guess cheap to get wrong: a food form when you meant a meal costs one
-tap, and a meal when you meant a food would cost more (delete the meal, find the food).
 
 ## Later: what was shared decides the form
 

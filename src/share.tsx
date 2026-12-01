@@ -1,8 +1,14 @@
 import { render } from 'preact';
-import { foodsWithBarcode, liveFirst } from './core/foods';
-import { buildFoodTable, type FoodEntry, type FoodTable } from './core/nutrition';
-import { readSharedFood, sharedDraft, type SharedFood } from './core/sharedFood';
-import { nameKey } from './core/text';
+import { buildFoodTable, type FoodEntry } from './core/nutrition';
+import {
+  libraryMatches,
+  readShared,
+  sharedDraft,
+  type SharedFood,
+  type SharedMeal,
+} from './core/sharedFood';
+import { sharedMealDraft } from './core/sharedMeal';
+import { localMinute } from './core/time';
 import type { Food } from './core/types';
 import { takeShares, type Share } from './data/inbox';
 import type { Store } from './data/store';
@@ -14,8 +20,9 @@ import { foodSummary } from './ui/ScanChoice';
 /**
  * All of the app's code for shares from other apps (docs/share-target.md). The service worker
  * keeps a share in the inbox and starts the app; here the app takes it. A food as JSON opens a
- * food form with it, unsaved: a new food, or one already in the library, picked in a popup. Any
- * other share gets a popup that says sharing failed.
+ * food form with it, unsaved: a new food, or one already in the library, picked in a popup. A
+ * meal as JSON opens a new meal (now) with its foods, unsaved; a popup names the foods it left
+ * out. Any other share gets a popup that says sharing failed.
  */
 export async function receiveShares(store: Store): Promise<void> {
   const taken = await takeShares();
@@ -37,7 +44,7 @@ async function textOf(share: Share): Promise<string> {
 }
 
 export async function openShare(share: Share, store: Store): Promise<void> {
-  const shared = readSharedFood(await textOf(share));
+  const shared = readShared(await textOf(share));
   if (!shared) {
     showFailed();
     return;
@@ -47,8 +54,25 @@ export async function openShare(share: Share, store: Store): Promise<void> {
     showFailed();
     return;
   }
-  const foods = read.value.foods;
-  const found = matches(buildFoodTable(foods), shared);
+  if (shared.kind === 'meal') openMeal(shared.meal, read.value.foods, store);
+  else openFood(shared.food, read.value.foods, store);
+}
+
+/** A new meal, now, with the shared foods; a popup names those left out. */
+function openMeal(meal: SharedMeal, foods: Food[], store: Store): void {
+  const { draft, bad } = sharedMealDraft(meal, foods, localMinute(new Date()), store.newId);
+  if (draft.rows.length === 0) {
+    showFailed();
+    return;
+  }
+  const path = paths.newMeal();
+  keepDraft(path, draft);
+  navigate(path);
+  if (bad.length > 0) showLeftOut(bad);
+}
+
+function openFood(shared: SharedFood, foods: Food[], store: Store): void {
+  const found = libraryMatches(buildFoodTable(foods), shared);
   if (found.length === 0) {
     open(shared, undefined, store);
     return;
@@ -71,14 +95,6 @@ export async function openShare(share: Share, store: Store): Promise<void> {
       onCancel={close}
     />
   ));
-}
-
-/** The foods that a shared food may be: those with its barcode, else those of its name. */
-function matches(table: FoodTable, shared: SharedFood): FoodEntry[] {
-  const byCode = shared.barcode ? foodsWithBarcode(table, shared.barcode) : [];
-  if (byCode.length > 0) return byCode;
-  const key = nameKey(shared.name);
-  return liveFirst([...table.values()].filter((f) => nameKey(f.food.name) === key));
 }
 
 /** Opens the form of `stored` (or of a new food) with the shared values, unsaved. */
@@ -131,6 +147,22 @@ function showFailed(): void {
   showPopup((close) => (
     <Popup title="Sharing failed">
       <p>What was shared is not a food that kcal can use.</p>
+      <button type="button" class="button primary" onClick={close}>
+        OK
+      </button>
+    </Popup>
+  ));
+}
+
+function showLeftOut(names: string[]): void {
+  showPopup((close) => (
+    <Popup title="Some foods left out">
+      <p>These are not foods that kcal can use:</p>
+      <ul>
+        {names.map((name, i) => (
+          <li key={i}>{name}</li>
+        ))}
+      </ul>
       <button type="button" class="button primary" onClick={close}>
         OK
       </button>

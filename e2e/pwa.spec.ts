@@ -96,3 +96,31 @@ test('a food shared as JSON opens the new food form with it, once', async ({ see
   expect(left).toBe(0);
   expect(new URL(page.url()).hash).toBe('#/');
 });
+
+test('a meal shared as text opens a new meal now with its foods', async ({ seeded: page }) => {
+  await page.goto('#/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+
+  // The share sheet's POST with the answer as text, as Gemini shares it.
+  const text =
+    '**Lunch**\n\n```json\n{"foods":[{"name_ru":"гречка отварная","basis_unit":"g","amount":180,"amount_unit":"g","source":"estimate","basis_amount":100,"fat_g":0.6,"carbs_g":17.2,"fiber_g":2.7,"protein_g":3.4},{"name_ru":"вода","hydration":true,"basis_unit":"ml","units":[{"name_en":"glass","size":250}],"amount":1,"amount_unit":"glass","source":"estimate","basis_amount":100,"fat_g":0,"carbs_g":0,"protein_g":0}]}\n```\n';
+  await page.evaluate((shared) => {
+    const form = document.createElement('form');
+    form.method = 'post';
+    form.enctype = 'multipart/form-data';
+    form.action = 'share';
+    const field = document.createElement('textarea');
+    field.name = 'text';
+    field.value = shared;
+    form.append(field);
+    document.body.append(form);
+    form.submit();
+  }, text);
+
+  await expect(page.getByLabel('Amount of гречка отварная')).toHaveValue('180');
+  expect(new URL(page.url()).hash).toBe('#/new-meal');
+  await expect(page.getByLabel('Amount of вода')).toHaveValue('1');
+  await expect(page.getByRole('button', { name: 'Save (+2)' })).toBeVisible();
+});
