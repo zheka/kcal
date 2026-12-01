@@ -123,6 +123,8 @@ function Bar({
   return (
     <div class={classes.join(' ')}>
       <span class="bar-label">{NUTRIENT_LABEL[nutrient]}</span>
+      {/* The goal under the name, above the bar: taken and this meal stay together below it. */}
+      <span class="bar-goal-text">{goal}</span>
       <div class="bar-track" role="img" aria-label={label}>
         <div class="bar-taken" style={{ height: pct(taken) }} />
         <div class="bar-meal" style={{ bottom: pct(taken), height: pct(mealValue) }} />
@@ -133,8 +135,7 @@ function Bar({
       <span class={['bar-numbers', takenState(taken, nutrient, min, max)].join(' ')}>
         {value(taken)}
       </span>
-      {/* Read top to bottom: taken, of the goal, and what this meal adds; one line each. */}
-      <span class="bar-goal-text">{goal}</span>
+      {/* Read top to bottom: taken, and what this meal adds; one line each. */}
       {meal !== undefined && <span class="bar-meal-value">+ {value(mealValue)}</span>}
     </div>
   );
