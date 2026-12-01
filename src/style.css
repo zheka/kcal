@@ -812,6 +812,18 @@ select.input.base {
   --color: var(--alcohol);
 }
 
+/*
+ * The texts of a bar keep their full width: one wider than its column spills evenly to both
+ * sides (centred), never only to the right, and the layout check measures what is seen.
+ */
+.bar-label,
+.bar-goal-text,
+.bar-numbers,
+.bar-meal-value {
+  width: max-content;
+  white-space: nowrap;
+}
+
 .bar-label {
   color: var(--muted);
   font-size: 0.75rem;

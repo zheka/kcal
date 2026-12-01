@@ -38,8 +38,9 @@ test.describe('day screen', () => {
       QUICK.map(async (name) => (await page.getByRole('button', { name }).boundingBox())!),
     );
     // the last one at the bottom, within thumb reach, on the right edge
-    expect(915 - (eat!.y + eat!.height)).toBeLessThan(40);
-    expect(412 - (eat!.x + eat!.width)).toBeLessThan(24);
+    const screen = page.viewportSize()!;
+    expect(screen.height - (eat!.y + eat!.height)).toBeLessThan(40);
+    expect(screen.width - (eat!.x + eat!.width)).toBeLessThan(24);
     expect(water!.y + water!.height).toBeLessThan(eat!.y);
     expect(water!.x + water!.width).toBeCloseTo(eat!.x + eat!.width, 0);
     // round
@@ -48,6 +49,8 @@ test.describe('day screen', () => {
 
   test('lets the last meal scroll clear of the quick buttons', async ({ seeded: page }) => {
     await page.goto('#/');
+    // Scrolls once the day is there: on a short screen, earlier is not the bottom.
+    await expect(page.locator('.meal-row')).toHaveCount(7);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const last = (await page.locator('.meal-row').last().boundingBox())!;
     const top = (await page.getByRole('button', { name: QUICK[0] }).boundingBox())!;
@@ -89,6 +92,7 @@ async function expectChartFits(page: Page) {
   }
   const width = page.viewportSize()!.width;
   for (const selector of ['.bar-label', '.bar-numbers', '.bar-meal-value']) {
+    // .bar-goal-text: not yet (a range such as 1500–2000 is wider than a column).
     const texts = await boxes(selector);
     for (let i = 0; i < texts.length; i++) {
       const b = texts[i]!;
@@ -232,7 +236,7 @@ test.describe('forms', () => {
       await expectOnScreen(close);
       // the traditional place and a full tap target: the top-right corner, at least 48 × 48
       const box = (await close.boundingBox())!;
-      expect(412 - (box.x + box.width)).toBeLessThan(16);
+      expect(page.viewportSize()!.width - (box.x + box.width)).toBeLessThan(16);
       expect(box.y).toBeLessThan(16);
       expect(box.width).toBeGreaterThanOrEqual(48);
       expect(box.height).toBeGreaterThanOrEqual(48);
