@@ -160,7 +160,7 @@ describe('damaged: the actions', () => {
     });
 
   it('Download data saves the data as stored, as kcal-backup-<date>.json', async () => {
-    const records = { version: 'kcal 0.3.2', stores: { foods: [{ id: 1 }] } };
+    const records = { version: 'kcal 0.3.3', stores: { foods: [{ id: 1 }] } };
     const exportAll = vi.fn(() => Promise.resolve({ ok: true as const, value: records }));
     showDamaged(storeWith({ exportAll }));
     click('Download data');
@@ -186,7 +186,7 @@ describe('damaged: the actions', () => {
     const s = snapshot();
     const file = backupJson(
       {
-        version: 'kcal 0.3.2',
+        version: 'kcal 0.3.3',
         stores: {
           foods: s.foods,
           meals: s.meals,
@@ -204,7 +204,7 @@ describe('damaged: the actions', () => {
   it('Import a backup refuses a bad file with its problems, and imports nothing', async () => {
     const importAll = vi.fn(() => Promise.resolve(OK));
     showDamaged(storeWith({ importAll }));
-    await chooseFile('{"version":"kcal 0.3.2"}');
+    await chooseFile('{"version":"kcal 0.3.3"}');
     expect(await screen.findByText(/^Could not import the file: missing /)).toBeTruthy();
     expect(importAll).not.toHaveBeenCalled();
     expect(reload).not.toHaveBeenCalled();

@@ -244,6 +244,29 @@ test.describe('forms', () => {
   }
 });
 
+test('goals: a tap on a name hides its bar; the rest fill the chart', async ({ seeded: page }) => {
+  await page.goto('#/goals');
+  for (const name of ['Fat (g)', 'Alcohol (g)']) {
+    const button = page.getByRole('button', { name, exact: true });
+    await expectOnScreen(button);
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+  }
+  await expectNoHorizontalScroll(page);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-goals.png` });
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(page.getByRole('img')).toHaveCount(6);
+  await expectNoHorizontalScroll(page);
+  // equal columns across the whole width
+  const widths = await page
+    .locator('.bar-track')
+    .evaluateAll((tracks) => tracks.map((t) => Math.round(t.getBoundingClientRect().width)));
+  expect(new Set(widths).size).toBe(1);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-day.png` });
+});
+
 test('the close button returns to the screen it was opened from', async ({ seeded: page }) => {
   await page.goto('#/');
   await page.getByRole('button', { name: 'Menu' }).click();

@@ -1,6 +1,6 @@
 # kcal backup format
 
-The format of kcal's backup file: `kcal 0.3.2`. Status (2026-11-28): **proposed, not built.**
+The format of kcal's backup file: `kcal 0.3.3`. Status (2026-11-28): **proposed, not built.**
 The records and their rules are in [storage.md](storage.md#the-data). This document tells only
 how a backup is written and read.
 
@@ -12,6 +12,7 @@ how a backup is written and read.
 | `0.3.0` | the 0.3 data model ([storage.md](storage.md)): foods with one base, no recipes, one goal record |
 | `0.3.1` | nutrients may have `salt_g`                                                                     |
 | `0.3.2` | nutrients may have `alcohol_g`                                                                  |
+| `0.3.3` | preferences may have `hidden_nutrients`                                                         |
 
 ## Purpose
 
@@ -29,7 +30,7 @@ how a backup is written and read.
   "goals": { "at_least": {}, "at_most": {} },
   "meals": [],
   "preferences": { "quick_buttons": [] },
-  "version": "kcal 0.3.2"
+  "version": "kcal 0.3.3"
 }
 ```
 

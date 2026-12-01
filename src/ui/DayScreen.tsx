@@ -96,7 +96,11 @@ export function DayScreen({ date }: { date: string }) {
   const stack = buttons.length * 68;
   return (
     <div class="day" style={{ '--quick-stack': `${stack}px` }}>
-      <DayChart goals={goals} taken={dayTotals(foods, snapshot.meals, date)} />
+      <DayChart
+        goals={goals}
+        taken={dayTotals(foods, snapshot.meals, date)}
+        hidden={snapshot.preferences.hidden_nutrients}
+      />
       {!hasGoals(goals) && (
         <button type="button" class="button link" onClick={() => navigate(paths.goals())}>
           Set daily goals

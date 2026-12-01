@@ -186,7 +186,12 @@ function MealComposer({
       }}
     >
       <div class="composer-chart">
-        <DayChart goals={snapshot.goals} taken={dayTotals(table, others, day)} meal={meal} />
+        <DayChart
+          goals={snapshot.goals}
+          taken={dayTotals(table, others, day)}
+          meal={meal}
+          hidden={snapshot.preferences.hidden_nutrients}
+        />
       </div>
 
       <section class="section">

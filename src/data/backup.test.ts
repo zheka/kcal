@@ -10,7 +10,7 @@ const AT = 1795895103207;
 
 /** The records that `exportAll` gives for a snapshot. */
 const records = (s: Snapshot): StoredRecords => ({
-  version: 'kcal 0.3.2',
+  version: 'kcal 0.3.3',
   stores: { foods: s.foods, meals: s.meals, goals: [s.goals], preferences: [s.preferences] },
 });
 
@@ -69,7 +69,7 @@ describe('backupJson', () => {
       }
     ]
   },
-  "version": "kcal 0.3.2"
+  "version": "kcal 0.3.3"
 }
 `);
   });
@@ -84,7 +84,7 @@ describe('backupJson', () => {
     expect(JSON.parse(backupJson(records(empty), AT))).toEqual({
       ...empty,
       exported_at: AT,
-      version: 'kcal 0.3.2',
+      version: 'kcal 0.3.3',
     });
   });
 
@@ -111,7 +111,7 @@ describe('backupJson', () => {
       goals: [],
       preferences: [],
     };
-    const doc = JSON.parse(backupJson({ version: 'kcal 0.3.2', stores }, AT));
+    const doc = JSON.parse(backupJson({ version: 'kcal 0.3.3', stores }, AT));
     expect(doc.foods).toEqual([egg, { name: 'no id' }, 7]);
     expect(doc.meals).toEqual([meal('m:1', 1, []), { id: 'm:x' }]);
     expect(doc).not.toHaveProperty('goals');
@@ -162,7 +162,7 @@ describe('readBackup', () => {
 
   it('gives newer for a newer file, also a compatible one', () => {
     expect(readBackup(file({ version: 'kcal 0.4.0' }))).toEqual({ ok: false, reason: 'newer' });
-    expect(readBackup(file({ version: 'kcal 0.3.3' }))).toEqual({ ok: false, reason: 'newer' });
+    expect(readBackup(file({ version: 'kcal 0.3.4' }))).toEqual({ ok: false, reason: 'newer' });
   });
 
   it('refuses an older file that is not compatible: its data moves by hand', () => {
@@ -170,7 +170,7 @@ describe('readBackup', () => {
       ok: false,
       reason: 'invalid',
       problems: [
-        'version "kcal 0.2.0" is older, and this app (kcal 0.3.2) does not read it: its data moves by hand',
+        'version "kcal 0.2.0" is older, and this app (kcal 0.3.3) does not read it: its data moves by hand',
       ],
     });
   });

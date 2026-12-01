@@ -10,6 +10,8 @@ interface Props {
   taken: Totals;
   /** The meal being composed, if any. */
   meal?: Totals | undefined;
+  /** The nutrients whose bars are hidden (preferences); default: none. */
+  hidden?: readonly Nutrient[] | undefined;
 }
 
 /**
@@ -17,17 +19,20 @@ interface Props {
  * meal being composed (bright); a line at the minimum and one at the maximum, if given
  * (docs/ui-0.3.md, Goals in the chart). Bars of the same unit share one scale, so equal
  * amounts are equally high: 10 g of protein and 10 g of fat; fiber, salt and alcohol
- * have scales of their own.
+ * have scales of their own. Hidden bars are not drawn and do not size the scales; with every
+ * bar hidden, there is no chart.
  */
-export function DayChart({ goals, taken, meal }: Props) {
+export function DayChart({ goals, taken, meal, hidden = [] }: Props) {
+  const shown = shownNutrients(hidden);
+  if (shown.length === 0) return null;
   const total = meal ? addTotals(taken, meal) : taken;
-  const scales = chartScales(goals, total);
+  const scales = chartScales(goals, total, shown);
 
   return (
     // Taken is faded only next to a meal being composed; on its own, the day is shown bright.
     <section class={meal ? 'chart composing' : 'chart'} aria-label="Day chart">
       <div class="bars">
-        {NUTRIENTS.map((n, i) => (
+        {shown.map((n, i) => (
           <Bar
             key={n}
             nutrient={n}
@@ -36,12 +41,17 @@ export function DayChart({ goals, taken, meal }: Props) {
             meal={meal?.[n]}
             scale={scales.get(scaleOf(n)) ?? 0}
             // A gap where the scale changes.
-            newScale={i > 0 && scaleOf(n) !== scaleOf(NUTRIENTS[i - 1]!)}
+            newScale={i > 0 && scaleOf(n) !== scaleOf(shown[i - 1]!)}
           />
         ))}
       </div>
     </section>
   );
+}
+
+/** The nutrients whose bars show, in display order. */
+export function shownNutrients(hidden: readonly Nutrient[]): Nutrient[] {
+  return NUTRIENTS.filter((n) => !hidden.includes(n));
 }
 
 /**
@@ -75,12 +85,17 @@ const LEAST_HEIGHT: Readonly<Record<Nutrient, number>> = {
 const GOAL_ROOM = 1.15;
 
 /**
- * The full height of the bars of each scale: the largest, among its nutrients, of the day's
- * total, the largest goal × 1.15 and the least height. A day above it grows the bar to fit.
+ * The full height of the bars of each scale: the largest, among its shown nutrients, of the
+ * day's total, the largest goal × 1.15 and the least height. A day above it grows the bar to
+ * fit.
  */
-export function chartScales(goals: Goals, total: Totals): Map<string, number> {
+export function chartScales(
+  goals: Goals,
+  total: Totals,
+  shown: readonly Nutrient[] = NUTRIENTS,
+): Map<string, number> {
   const scales = new Map<string, number>();
-  for (const n of NUTRIENTS) {
+  for (const n of shown) {
     const scale = scaleOf(n);
     const { min, max } = goalOf(goals, n);
     const highest = Math.max(total[n], GOAL_ROOM * Math.max(min ?? 0, max ?? 0), LEAST_HEIGHT[n]);

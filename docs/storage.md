@@ -84,6 +84,7 @@ Goals:                     # one record, per day, for every day
 
 Preferences:               # one record
   quick_buttons: [QuickButton]
+  hidden_nutrients?: [Nutrient]  # the day chart's hidden bars, in display order; omitted: none
 
 QuickButton:
   label: string
@@ -181,7 +182,7 @@ meals of a query. Thus, each reference in it resolves.
 
 ## Start and failures
 
-**The format version** is semver: `kcal 0.3.2`. The backup has it. The IndexedDB version is
+**The format version** is semver: `kcal 0.3.3`. The backup has it. The IndexedDB version is
 major × 1 000 000 + minor × 1 000 + patch (`0.3.0`: 3000), so each format change makes it
 higher. **Compatible** is the same major, or while `0.x`, the same minor. A new optional field
 (a new nutrient) is a patch; a change that older data does not fit is a new minor.

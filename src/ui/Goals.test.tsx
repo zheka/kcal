@@ -84,4 +84,52 @@ describe('goals', () => {
       at_most: { kcal: 2100, protein_g: 180 },
     });
   });
+
+  it('shows or hides a bar by a tap on its name, in the preferences, apart from the goals', async () => {
+    const store = await startApp(snapshot(), '/goals');
+    const fat = await screen.findByRole('button', { name: 'Fat (g)' });
+    expect(fat.getAttribute('aria-pressed')).toBe('true');
+    click('Fat (g)');
+    click('Alcohol (g)');
+    click('Salt (g)');
+    click('Salt (g)');
+    expect(fat.getAttribute('aria-pressed')).toBe('false');
+    click('Save');
+    await waitFor(() => expect(route.value.path).toBe('/'));
+    const saved = await storedData(store);
+    expect(saved.preferences).toEqual({
+      ...snapshot().preferences,
+      hidden_nutrients: ['fat_g', 'alcohol_g'],
+    });
+    expect(saved.goals).toEqual(snapshot().goals);
+    await screen.findByRole('img', { name: /^kcal/ });
+    const bars = [...document.querySelectorAll('.bar-column')].map((c) => c.classList[1]);
+    expect(bars).not.toContain('nutrient-fat_g');
+    expect(bars).not.toContain('nutrient-alcohol_g');
+    expect(bars).toHaveLength(6);
+  });
+
+  it('shows every bar again: none hidden is stored without the field', async () => {
+    const data = snapshot();
+    data.preferences = { ...data.preferences, hidden_nutrients: ['fat_g'] };
+    const store = await startApp(data, '/goals');
+    click((await screen.findByRole('button', { name: 'Fat (g)' })).textContent!);
+    click('Save');
+    await waitFor(() => expect(route.value.path).toBe('/'));
+    expect((await storedData(store)).preferences).toEqual(snapshot().preferences);
+  });
+
+  it('leaves the preferences alone when no bar changed: a quick button edited elsewhere is kept', async () => {
+    const store = await startApp(snapshot(), '/goals');
+    await screen.findByLabelText('kcal, at most');
+    const now = await storedData(store);
+    const buttons = { quick_buttons: [{ label: '☕' }] };
+    await store.apply({ preferences: now.preferences }, { preferences: buttons });
+    type('kcal, at most', '2100');
+    click('Save');
+    await waitFor(() => expect(route.value.path).toBe('/'));
+    const saved = await storedData(store);
+    expect(saved.preferences).toEqual(buttons);
+    expect(saved.goals.at_most.kcal).toBe(2100);
+  });
 });
