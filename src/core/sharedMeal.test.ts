@@ -40,12 +40,10 @@ describe('a shared text', () => {
     expect(meal(pudding).foods[0]!.amount).toBeUndefined();
   });
 
-  it('of a meal: names the records that are not foods; alcohol is not a food yet', () => {
+  it('of a meal: names the records that are not foods', () => {
     const shared = meal(toast, beer, '{"name_ru":"суп"}', '7');
-    expect(shared.foods.map((f) => f.name)).toEqual(['тост пшеничный']);
-    expect(shared.bad).toEqual(['пиво светлое', 'суп', 'Food 4']);
-    expect(readShared(beer)).toBeUndefined();
-    expect(readShared(beer.replace('"alcohol_vol":5', '"alcohol_vol":0'))?.kind).toBe('food');
+    expect(shared.foods.map((f) => f.name)).toEqual(['тост пшеничный', 'пиво светлое']);
+    expect(shared.bad).toEqual(['суп', 'Food 4']);
   });
 });
 
@@ -133,8 +131,8 @@ describe("a shared meal's draft", () => {
   });
 
   it('names the foods left out', () => {
-    const { draft, bad } = sharedMealDraft(meal(toast, beer), [], MINUTE, ids());
-    expect(bad).toEqual(['пиво светлое']);
+    const { draft, bad } = sharedMealDraft(meal(toast, '{"name_ru":"суп"}'), [], MINUTE, ids());
+    expect(bad).toEqual(['суп']);
     expect(draft.rows).toHaveLength(1);
   });
 });

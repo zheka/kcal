@@ -21,6 +21,7 @@
   --fiber: #d0915c;
   --salt: #ee8fae;
   --water: #5cc0f2;
+  --alcohol: #a9b1bd;
   --tap: 48px;
   --radius: 10px;
   font-family: 'Roboto Variable', Roboto, system-ui, sans-serif;
@@ -804,6 +805,10 @@ select.input.base {
 
 .nutrient-water_ml {
   --color: var(--water);
+}
+
+.nutrient-alcohol_g {
+  --color: var(--alcohol);
 }
 
 .bar-label {

@@ -13,6 +13,8 @@ export interface Nutrients {
   fiber_g?: number;
   salt_g?: number;
   water_ml?: number;
+  /** Grams of ethanol (docs/food-data.md: from % vol × 0.789). */
+  alcohol_g?: number;
 }
 
 /** The fields of `Nutrients`, for the shape check. */
@@ -24,6 +26,7 @@ export const NUTRIENT_FIELDS = [
   'fiber_g',
   'salt_g',
   'water_ml',
+  'alcohol_g',
 ] as const satisfies readonly (keyof Nutrients)[];
 
 // Fails to compile if NUTRIENT_FIELDS misses a field of Nutrients.

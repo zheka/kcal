@@ -10,7 +10,7 @@ import { fromDbVersion, isCompatible, parseSemver, toDbVersion, versionTag } fro
  */
 
 /** The format version of the stored data and of the backup. */
-export const FORMAT_VERSION = '0.3.1';
+export const FORMAT_VERSION = '0.3.2';
 
 /** The meals of a read: those of the range (since included, until not), and those with the ids. */
 export type MealQuery = { since?: number; until?: number; ids?: string[] };
@@ -64,6 +64,7 @@ export function freshData(newId: () => string): Snapshot {
         fiber_g: 0,
         salt_g: 0,
         water_ml: 100,
+        alcohol_g: 0,
       },
     },
     units: [],

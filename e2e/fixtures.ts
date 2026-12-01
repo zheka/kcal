@@ -2,8 +2,8 @@ import { expect, test as base, type Locator, type Page } from '@playwright/test'
 
 /**
  * A realistic day for layout tests, as the 0.3 store keeps it (docs/storage.md): goals,
- * eleven foods (food in g, drinks in ml), one deleted food and one deleted unit, six meals and
- * drinks today, and the two quick buttons of a new database.
+ * twelve foods (food in g, drinks in ml, a beer), one deleted food and one deleted unit, seven
+ * meals and drinks today, and the two quick buttons of a new database.
  */
 export function sampleData(now: Date): {
   foods: object[];
@@ -96,6 +96,13 @@ export function sampleData(now: Date): {
         salt_g: 0.1,
       }),
       food('water', 'water', { water_ml: 100 }, [], true),
+      food(
+        'beer',
+        'beer lager',
+        { kcal: 43, protein_g: 0.5, fat_g: 0, carbs_g: 3.6, alcohol_g: 3.945 },
+        [unit('u-pint', 'glass', 500)],
+        true,
+      ),
     ],
     meals: [
       meal('m1', at(7, 40), [ing('oats', 1, 'u-bowl')]),
@@ -104,6 +111,7 @@ export function sampleData(now: Date): {
       meal('m4', at(13, 0), [ing('chicken', 180), ing('rice', 250), ing('oil', 1, 'u-tbsp')]),
       meal('m5', at(15, 5), [ing('water', 500)]),
       meal('m6', at(16, 20), [ing('skyr', 200), ing('granola', 40)]),
+      meal('m7', at(19, 0), [ing('beer', 1, 'u-pint')]),
     ],
     goals: {
       at_least: { protein_g: 150, fiber_g: 30, water_ml: 2000 },

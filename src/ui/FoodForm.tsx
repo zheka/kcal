@@ -8,6 +8,7 @@ import {
   isEmptyDraft,
   newFoodDraft,
   readDraft,
+  isAlcoholVol,
   removeUnit,
   type FoodDraft,
   type UnitDraft,
@@ -334,7 +335,7 @@ function FoodForm({
             <label class="field" key={n}>
               <span class="label">
                 {NUTRIENT_LABEL[n]}
-                {n !== 'kcal' && ` (${NUTRIENT_UNIT[n]})`}
+                {n !== 'kcal' && ` (${isAlcoholVol(n, draft.isMl) ? '% vol' : NUTRIENT_UNIT[n]})`}
               </span>
               <input
                 class="input number"

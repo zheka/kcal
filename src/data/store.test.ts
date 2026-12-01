@@ -129,7 +129,7 @@ describe('open', () => {
       { label: '🍽️' },
     ]);
     expect(s.meals).toEqual([]);
-    expect((await rawRead('foods')).version).toBe(3001);
+    expect((await rawRead('foods')).version).toBe(3002);
   });
 
   it("opens 0.2's database (only secrets) as new, and keeps secrets as they are", async () => {
@@ -138,7 +138,7 @@ describe('open', () => {
     const store = windowAt();
     expect(value(await store.read({})).foods.map((f) => f.name)).toEqual(['water']);
     const secrets = await rawRead('secrets');
-    expect(secrets).toEqual({ version: 3001, records: ['key-123'], keys: ['gemini'] });
+    expect(secrets).toEqual({ version: 3002, records: ['key-123'], keys: ['gemini'] });
   });
 
   it('upgrades a compatible older database: adds what the schema needs, changes no record', async () => {
@@ -156,10 +156,10 @@ describe('open', () => {
       tx.objectStore('goals').put(s.goals, 'record');
       tx.objectStore('preferences').put(s.preferences, 'record');
     });
-    const store = windowAt({ version: '0.3.1' });
+    const store = windowAt({ version: '0.3.2' });
     expect(value(await store.read({ since: 1795899000000 })).meals).toEqual([s.meals[1]]);
     expect(value(await store.read({}))).toEqual({ ...s, foods: byId(s.foods) });
-    expect((await rawRead('meals')).version).toBe(3001);
+    expect((await rawRead('meals')).version).toBe(3002);
   });
 
   it('stops at an older database that is not compatible: damaged, and the database stays', async () => {
@@ -173,7 +173,7 @@ describe('open', () => {
   });
 
   it('gives newer for a newer database, on each call', async () => {
-    await withData({ version: '0.3.2' });
+    await withData({ version: '0.3.3' });
     for (const db of connections) db.close();
     const store = windowAt();
     expect(await store.read({})).toEqual({ ok: false, reason: 'newer' });
@@ -537,7 +537,7 @@ describe('exportAll', () => {
   it('gives each data store as stored, with the version', async () => {
     const store = await withData();
     const out = value(await store.exportAll());
-    expect(out.version).toBe('kcal 0.3.1');
+    expect(out.version).toBe('kcal 0.3.2');
     expect(Object.keys(out.stores)).toEqual(['foods', 'meals', 'goals', 'preferences']);
     expect(out.stores.goals).toEqual([snapshot().goals]);
     expect(out.stores.meals).toEqual(snapshot().meals);
@@ -615,7 +615,7 @@ describe('windows and failures', () => {
 
   it('closes at versionchange, so a newer window can upgrade; then gives newer', async () => {
     const old = await withData();
-    const newer = windowAt({ version: '0.3.2' });
+    const newer = windowAt({ version: '0.3.3' });
     value(await newer.read({}));
     expect(await old.read({})).toEqual({ ok: false, reason: 'newer' });
     expect(await old.exportAll()).toEqual({ ok: false, reason: 'newer' });

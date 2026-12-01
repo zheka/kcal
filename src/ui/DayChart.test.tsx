@@ -23,7 +23,7 @@ const none: Goals = { at_least: {}, at_most: {} };
 afterEach(cleanup);
 
 describe('the day chart', () => {
-  it('shares one scale among nutrients of the same unit; water, kcal, fiber and salt have their own', () => {
+  it('shares one scale among nutrients of the same unit; water, kcal, fiber, salt and alcohol have their own', () => {
     const total = totalsOf({
       carbs_g: 160,
       fat_g: 40,
@@ -36,6 +36,9 @@ describe('the day chart', () => {
     // the least height: salt 20 g, above its goal × 1.15 and the day; more if the day is
     expect(scales.get('salt')).toBe(20);
     expect(chartScales(goals, totalsOf({ salt_g: 25 })).get('salt')).toBe(25);
+    // alcohol: 50 g, or the day
+    expect(scales.get('alcohol')).toBe(50);
+    expect(chartScales(goals, totalsOf({ alcohol_g: 80 })).get('alcohol')).toBe(80);
     // fiber: 50 g, or its goal × 1.15
     expect(scales.get('fiber')).toBe(50);
     expect(chartScales({ ...goals, at_least: { fiber_g: 70 } }, total).get('fiber')).toBeCloseTo(
@@ -61,6 +64,7 @@ describe('the day chart', () => {
           fiber_g: 15,
           salt_g: 2,
           water_ml: 500,
+          alcohol_g: 20,
         })}
       />,
     );
@@ -72,6 +76,7 @@ describe('the day chart', () => {
       fiber_g: '30%',
       salt_g: '10%',
       water_ml: '25%',
+      alcohol_g: '40%',
     });
   });
 
@@ -84,12 +89,12 @@ describe('the day chart', () => {
     const labels = [...container.querySelectorAll('.bar-goal-text')].map((e) => e.textContent);
     // no text for a nutrient without a goal: its bar has no line
     // one line per bar, empty without a goal
-    expect(labels).toEqual(['≤ 2000', '≥ 120', '', '', '', '', '1500–2000']);
+    expect(labels).toEqual(['≤ 2000', '≥ 120', '', '', '', '', '1500–2000', '']);
   });
 
   it('keeps an empty day flat', () => {
     const { container } = render(<DayChart goals={none} taken={totalsOf({})} />);
-    expect(Object.values(takenHeights(container))).toEqual(Array(7).fill('0%'));
+    expect(Object.values(takenHeights(container))).toEqual(Array(8).fill('0%'));
   });
 
   it('shows the taken number red above the maximum, green above the minimum, as rounded', () => {

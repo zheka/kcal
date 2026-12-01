@@ -20,6 +20,7 @@ export const NUTRIENTS = [
   'fiber_g',
   'salt_g',
   'water_ml',
+  'alcohol_g',
 ] as const satisfies readonly (keyof Nutrients)[];
 export type Nutrient = (typeof NUTRIENTS)[number];
 
@@ -32,6 +33,7 @@ export const NUTRIENT_UNIT: Readonly<Record<Nutrient, string>> = {
   fiber_g: 'g',
   salt_g: 'g',
   water_ml: 'ml',
+  alcohol_g: 'g',
 };
 
 export const NUTRIENT_LABEL: Readonly<Record<Nutrient, string>> = {
@@ -42,6 +44,7 @@ export const NUTRIENT_LABEL: Readonly<Record<Nutrient, string>> = {
   fiber_g: 'Fiber',
   salt_g: 'Salt',
   water_ml: 'Water',
+  alcohol_g: 'Alcohol',
 };
 
 /** The nutrient's word after an amount: `48 g protein`. */
@@ -53,6 +56,7 @@ export const NUTRIENT_WORD: Readonly<Record<Nutrient, string>> = {
   fiber_g: 'fiber',
   salt_g: 'salt',
   water_ml: 'water',
+  alcohol_g: 'alcohol',
 };
 
 /** The bases of a food: grams and millilitres (`is_base_in_ml`). */

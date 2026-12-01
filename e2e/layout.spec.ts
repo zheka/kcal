@@ -16,9 +16,9 @@ test.describe('day screen', () => {
       expect(box.width, `${name} is too small to tap`).toBeGreaterThanOrEqual(48);
     }
     await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
-    await expect(page.getByRole('img')).toHaveCount(7);
+    await expect(page.getByRole('img')).toHaveCount(8);
     const rows = page.locator('.meal-row');
-    await expect(rows).toHaveCount(6);
+    await expect(rows).toHaveCount(7);
     for (const row of await rows.all()) await expectOnScreen(row);
     for (const name of QUICK) {
       const button = page.getByRole('button', { name });
@@ -101,10 +101,10 @@ test.describe('meal composer', () => {
     await expect(page.getByLabel('Amount of water')).toHaveValue('250');
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
-    await expect(page.locator('.meal-row')).toHaveCount(7);
+    await expect(page.locator('.meal-row')).toHaveCount(8);
     // saved: still there after a reload
     await page.reload();
-    await expect(page.locator('.meal-row')).toHaveCount(7);
+    await expect(page.locator('.meal-row')).toHaveCount(8);
   });
 
   test('fades the chip row’s edges where there are more chips to swipe to', async ({
@@ -149,7 +149,7 @@ test.describe('meal composer', () => {
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     await save.click();
     await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
-    await expect(page.locator('.meal-row')).toHaveCount(7);
+    await expect(page.locator('.meal-row')).toHaveCount(8);
   });
 });
 
@@ -164,6 +164,7 @@ test.describe('forms', () => {
       'Carbs (g)',
       'Fiber (g)',
       'Water (ml)',
+      'Alcohol (% vol)',
       'Per amount',
     ]) {
       await expectOnScreen(page.getByLabel(label, { exact: true }));
