@@ -2,13 +2,16 @@ import { NUTRIENTS } from '../config';
 import { checkValues, kcalFromMacros, solids } from './checks';
 import { roundStored } from './decimal';
 import { foodDraft, newFoodDraft, type FoodDraft } from './foodDraft';
+import { foodsWithBarcode, liveFirst } from './foods';
 import { formatNumber } from './format';
+import type { FoodEntry, FoodTable } from './nutrition';
 import { cleanText, nameKey } from './text';
 import type { Food, Nutrients } from './types';
 
 /**
- * A food shared as JSON by the report-food-values skill (gemini/report-food-values/SKILL.md):
- * the values as its source gives them. Here they become the app's: per 100 of the base, EU
+ * Food shared as JSON (docs/share-target.md): one food record, or a meal, `{"foods":[…]}`, whose
+ * records may also say how much was eaten (`amount`, `amount_unit`). A record has the values as
+ * its source gives them. Here they become the app's: per 100 of the base, EU
  * carbs (without fiber), salt, and kcal, by these priorities:
  *
  * - kcal: `calories_kcal`, else `energy_kj` / 4.184, else from the macros (fiber 0 if not given)
@@ -33,9 +36,13 @@ export interface SharedFood {
   barcode?: string;
 }
 
-/** The JSON in a shared text: its first ``` block if it has one, else all of it. */
+/**
+ * The JSON in a shared text: its first ```json block, else its first ``` block, else all of
+ * it.
+ */
 export function jsonOf(text: string): string {
-  const block = /```[a-z]*[^\S\n]*\n([\s\S]*?)```/i.exec(text);
+  const block =
+    /```json[^\S\n]*\n([\s\S]*?)```/i.exec(text) ?? /```[a-z]*[^\S\n]*\n([\s\S]*?)```/i.exec(text);
   return block ? block[1]! : text;
 }
 
@@ -60,15 +67,76 @@ function nameOf(fields: Record<string, unknown>): string {
   return brand ? `${full} (${brand})` : full;
 }
 
-/** The shared food of a shared text; none if it is not one. */
-export function readSharedFood(shared: string): SharedFood | undefined {
-  let data: unknown;
+/** What a shared text is: one food, or a meal; none if neither. */
+export type Shared = { kind: 'food'; food: SharedFood } | { kind: 'meal'; meal: SharedMeal };
+
+/** A shared food of a meal, with how much was eaten if the share says. */
+export interface SharedMealFood extends SharedFood {
+  amount?: number;
+  /** `g`, `ml`, or the name of one of its units. */
+  amountUnit?: string;
+}
+
+export interface SharedMeal {
+  /** The foods that can be used, in their order. */
+  foods: SharedMealFood[];
+  /** The names of the records that are not foods the app can use. */
+  bad: string[];
+}
+
+function parse(shared: string): unknown {
   try {
-    data = JSON.parse(jsonOf(shared));
+    return JSON.parse(jsonOf(shared));
   } catch {
     return undefined;
   }
+}
+
+/** The shared food of a shared text (one record); none if it is not one. */
+export function readSharedFood(shared: string): SharedFood | undefined {
+  return readRecord(parse(shared));
+}
+
+/** A shared text: a meal if it has a `foods` list, else one food. */
+export function readShared(shared: string): Shared | undefined {
+  const data = parse(shared);
+  if (isObject(data) && data.foods !== undefined) {
+    if (!Array.isArray(data.foods)) return undefined;
+    const meal: SharedMeal = { foods: [], bad: [] };
+    (data.foods as unknown[]).forEach((record, i) => {
+      const food = readRecord(record);
+      if (!food) {
+        meal.bad.push((isObject(record) && nameOf(record)) || `Food ${i + 1}`);
+        return;
+      }
+      const fields = record as Record<string, unknown>;
+      const eaten = amount(fields, 'amount');
+      const unit = text(fields.amount_unit);
+      meal.foods.push({
+        ...food,
+        ...(eaten && { amount: eaten }),
+        ...(eaten && unit && { amountUnit: unit }),
+      });
+    });
+    return meal.foods.length + meal.bad.length > 0 ? { kind: 'meal', meal } : undefined;
+  }
+  const food = readRecord(data);
+  return food && { kind: 'food', food };
+}
+
+/**
+ * Alcohol: not yet a value of a food, and its energy is not in kcal from the macros: a drink
+ * with alcohol is not a food the app can use yet.
+ */
+const ALCOHOL_KEYS = ['alcohol_vol', 'alcohol_g'] as const;
+
+/** One shared record as a food; none if it is not one. */
+function readRecord(data: unknown): SharedFood | undefined {
   if (!isObject(data)) return undefined;
+  for (const key of ALCOHOL_KEYS) {
+    const alcohol = amount(data, key);
+    if (alcohol !== undefined && alcohol !== 0) return undefined;
+  }
 
   const basis = amount(data, 'basis_amount');
   const unit = data.basis_unit;
@@ -177,4 +245,12 @@ export function sharedDraft(
     draft.barcodes = [...draft.barcodes, shared.barcode];
   }
   return draft;
+}
+
+/** The library foods that a shared food may be: those with its barcode, else those of its name. */
+export function libraryMatches(table: FoodTable, shared: SharedFood): FoodEntry[] {
+  const byCode = shared.barcode ? foodsWithBarcode(table, shared.barcode) : [];
+  if (byCode.length > 0) return byCode;
+  const key = nameKey(shared.name);
+  return liveFirst([...table.values()].filter((f) => nameKey(f.food.name) === key));
 }

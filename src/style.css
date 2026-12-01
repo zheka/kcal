@@ -1085,6 +1085,16 @@ a.barcode-digits {
   font-size: 1.125rem;
 }
 
+/* A line of text and a list under it, as one block of the popup. */
+.popup-text > p {
+  margin: 0 0 8px;
+}
+
+.popup-list {
+  margin: 0;
+  padding-left: 1.25em;
+}
+
 /* A key in the settings: the field or what's saved takes the row, its button beside it. */
 
 .key-field > .input,

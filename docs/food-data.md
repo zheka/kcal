@@ -16,8 +16,12 @@ every food. A food has no source or note yet: they are not kept.
 What the app stores (Regulation (EU) No 1169/2011):
 
 - **Carbs exclude fiber.** Carbs are sugars, starch and polyols; fiber is a value of its own.
-- **Energy factors:** protein 4 kcal/g, carbs 4, fat 9, fiber 2. Polyols (2.4) have no field:
-  they stay inside carbs.
+- **Energy factors:** protein 4 kcal/g, carbs 4, fat 9, fiber 2, alcohol 7. Polyols (2.4) have
+  no field: they stay inside carbs. The rest of the EU's list (erythritol, organic acids,
+  salatrims) has no field either: they come with labels that print kcal, or are too small to
+  matter. Alcohol is the one that matters without a label: drinks over 1.2 % need no nutrition
+  table, and a bar's drink has none.
+- **Alcohol** is stored in g (planned: the app has no field for it yet, 2026-11-30).
 - **Salt, not sodium:** salt = sodium × 2.5.
 - **Water only from drinks the source marks as hydration**, by their water content. Water in
   food doesn't count: the goal is hydration, and only a drink's amount says it reliably.
@@ -104,11 +108,12 @@ way, the first that exists wins:
 
 | The app stores | From, first that exists                                                                                       |
 | -------------- | ------------------------------------------------------------------------------------------------------------- |
-| kcal           | `calories_kcal`; `energy_kj` / 4.184; 4×protein + 4×carbs + 9×fat + 2×fiber (no fiber: 0)                     |
+| kcal           | `calories_kcal`; `energy_kj` / 4.184; 4×protein + 4×carbs + 9×fat + 2×fiber + 7×alcohol (none given: 0)       |
 | protein, fat   | `protein_g`, `fat_g`                                                                                          |
 | carbs          | `carbs_g` (EU: without fiber); `carbs_and_fiber_g` − `fiber_g` (US "Total Carbohydrate"); `carbs_and_fiber_g` |
 | fiber          | `fiber_g`                                                                                                     |
 | salt           | `salt_g`; `sodium_mg` × 2.5 / 1000                                                                            |
+| alcohol        | `alcohol_g`; `alcohol_vol` (% vol) × 0.789 (g per 100 ml; per 100 g of a drink, the same)                     |
 | water          | with `hydration: true`: the amount − (protein + fat + carbs + fiber + salt)                                   |
 
 Then everything is per 100 of the base.
@@ -122,6 +127,8 @@ Then everything is per 100 of the base.
 - **Fiber:** as the source gives it; no fiber line → left out, never guessed. A food with no
   plant matter (meat, fish, eggs, plain dairy, oil, water, tea) → `0`.
 - **Salt:** as the source gives it. Salt added in cooking, amount unknown → left out.
+- **Alcohol:** `alcohol_vol` from a bottle, a menu or a typical value ("lager about 5 %"),
+  `alcohol_g` from a reference. Left out for drinks without alcohol.
 - **`< 0.5`, `< 0.1`, `Spuren`** → `0`. **Numbers** as precise as the source, never rounded.
 
 ### Source and notes
@@ -167,12 +174,12 @@ real labels pass (on the real data at most 8.8 % or 11.4 kcal apart), typos don'
 An **error** means the food can't be saved (a shared one fails):
 
 1. **No kcal,** given or computed.
-2. **Mass:** protein + fat + carbs + fiber + salt over 110 g per 100 g (grams only: a syrup
+2. **Mass:** protein + fat + carbs + fiber + salt + alcohol over 110 g per 100 g (grams only: a syrup
    can weigh more than 100 g per 100 ml).
 3. **More fiber than carbs with fiber.**
 
 A **warning** is shown and the food saves all the same:
 
-4. **kcal against the macros** don't agree. Alcohol (7 kcal/g) and sweeteners such as erythritol
-   (near 0) are not in the macros, so a real label can miss; a pack's values stay as printed.
+4. **kcal against the macros** don't agree. Sweeteners such as erythritol (near 0) are not in
+   the macros, nor is alcohol when the label doesn't give it, so a real label can miss; a pack's values stay as printed.
 5. **Salt over 5 g per 100 g:** plausible only for salt, stock, soy sauce, cured fish or ham.

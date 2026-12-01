@@ -3,10 +3,12 @@
 The plan for making the installed app a target in Android's share sheet: a photo from Photos,
 text or a link from Chrome, a file from Files.
 
-Status (2026-11-30): **a food shared as JSON** (the report-food-values skill,
+Status (2026-12-01): **a food shared as JSON** (the report-food-values skill,
 [gemini/report-food-values/SKILL.md](../gemini/report-food-values/SKILL.md)) opens a food form with
-it, unsaved: a new food, or one already in the library. Anything else gets a popup that says
-sharing failed. Not yet tried on the phone.
+it, unsaved: a new food, or one already in the library. **A meal shared as JSON** (the
+report-food skill, [gemini/report-food/SKILL.md](../gemini/report-food/SKILL.md)) opens a new
+meal, now, with its foods, unsaved. Anything else gets a popup that says sharing failed. Not yet
+tried on the phone.
 
 ## How receiving a share works
 
@@ -78,7 +80,7 @@ The debugging build was skipped: the first build already does something useful.
 
 ### A shared food
 
-The JSON is the whole text, or its first ` ``` ` block: the skill's answer is a summary to read,
+The JSON is the whole text, or its first ` ```json ` block (else its first ` ``` ` block): the skill's answer is a summary to read,
 then the block. [src/core/sharedFood.ts](../src/core/sharedFood.ts) reads it:
 
 - **Keys** it doesn't know are ignored. Each value is a number 0 or more; the basis is an amount
@@ -105,8 +107,42 @@ same); units of a new name and the barcode are added.
 
 **Landing.** The 303 lands on `#/` (today), and `share.tsx` then opens `#/new-food` (or the
 food's form): Back from
-the form goes to today. Later a meal share opens `#/new-meal` (today's) the same way; the worker
+the form goes to today. A meal share opens `#/new-meal` (today's) the same way; the worker
 never picks the screen.
+
+### A shared meal
+
+**Two formats, told apart by their shape:** `{"foods":[…]}` is a meal; anything else is read as
+one food record (above). Each record of a meal is that record, plus `dish_ru` (read, not stored
+until dishes exist) and how much was eaten: `amount` and `amount_unit` (`g`, `ml`, or the
+`name_en` of one of its units). A meal always opens the meal editor, even with one food or no
+amounts ([src/core/sharedMeal.ts](../src/core/sharedMeal.ts)):
+
+- **A new meal, now** (`#/new-meal`), a row for each food in the shared order.
+- **Each food is held in the meal's draft**, saved with the meal (Save (+N)), as foods edited
+  from a meal are: a food the library has (its barcode, else its name; the first, live first,
+  a deleted one too) gets the shared values and its new units, as a "changed" food (as stored:
+  not changed); any other is a "new" food. No popup asks. Shared foods that are one food (the
+  same library food; with none, the same barcode or name, like butter in two dishes) are one
+  food, with the first one's values.
+- **The amount** is in the unit it names. `g` or `ml` is the base, either way (1 ml = 1 g, as
+  the skill's summary counts). No amount, or a unit the food doesn't have: the amount is empty,
+  in the food's first unit (else the base).
+- **A record that is not a food** (fails the reader or the checks) is left out, and a popup
+  names it; with no food left, sharing failed.
+- **Alcohol:** a record with `alcohol_vol` or `alcohol_g` above 0 is not a food yet (its energy
+  is not in kcal from the macros); this goes when the app has alcohol.
+
+**Next: Eat in the food form.** A button that opens a new meal (now) with this food as its one
+row:
+
+- the amount is empty for you to type;
+- the food goes as the form has it: unchanged, it is a plain row. As a draft (a new food, or
+  a library food with edits), it moves into the meal's draft as a food the meal makes or
+  changes, shown as "new" or "changed" and saved with the meal, the way the meal editor already
+  holds food edits;
+- the food form is replaced: Back from the meal goes where Back from the form would have gone;
+- it is on every food form, not only a shared one: "eat this" from the library is the same act.
 
 ## Later: what was shared decides the form
 
