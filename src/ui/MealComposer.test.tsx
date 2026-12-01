@@ -372,3 +372,68 @@ describe('a scan in the meal', () => {
     expect(input('Amount of old skyr').value).toBe('100');
   });
 });
+
+describe('a meal eaten now from elsewhere', () => {
+  it('Eat again on a meal of another day: Save goes to the day of the new meal', async () => {
+    const store = await startApp(data(), paths.day('2026-11-10'));
+    navigate(paths.meal(breakfast.id));
+    await screen.findByLabelText('Amount of egg');
+    click('Eat again');
+    await at_(paths.mealAgain(breakfast.id));
+    await screen.findByLabelText('Amount of egg');
+    click('Save');
+    await at_('/');
+    expect(newMeal(await storedMeals(store), [breakfast, old]).consumed_at).toBe(at(NOW));
+  });
+
+  it("a food's Eat: a new meal now with it, at its last amount; Save goes to that day", async () => {
+    const store = await startApp(data(), paths.library());
+    navigate(paths.food(egg.id));
+    await screen.findByLabelText('Name');
+    click('Eat');
+    await at_(paths.newMeal('2026-11-17'));
+    await screen.findByLabelText('Amount of egg');
+    expect(input('Amount of egg').value).toBe('2');
+    expect(input('Consumed at').value).toBe('2026-11-17T19:45');
+    click('Save');
+    await at_('/');
+    const saved = newMeal(await storedMeals(store), [breakfast, old]);
+    expect(saved.ingredients).toEqual([ing(egg, 2, 'u:egg:L')]);
+    expect((await storedData(store)).foods.find((f) => f.id === egg.id)).toEqual(egg);
+  });
+
+  it("a stored food's Eat: its warnings do not stop it; an edit's do, once", async () => {
+    const odd = food('odd', { kcal: 10, protein_g: 20, fat_g: 0, carbs_g: 0 });
+    await startApp({ ...data(), foods: [water, egg, bread, odd] }, paths.food(odd.id));
+    await screen.findByLabelText('Name');
+    click('Eat');
+    await screen.findByLabelText('Amount of odd');
+    cleanup();
+    await startApp({ ...data(), foods: [water, egg, bread, odd] }, paths.food(odd.id));
+    await screen.findByLabelText('Name');
+    type('Protein (g)', '21');
+    click('Eat');
+    expect(await screen.findByText(/check for a typo/)).toBeTruthy();
+    expect(route.value.path).toBe(paths.food(odd.id));
+    click('Eat');
+    await screen.findByLabelText('Amount of odd');
+    expect(screen.getByRole('button', { name: 'Save (+1)' })).toBeTruthy();
+  });
+
+  it("a new food's Eat: the meal saves it with the meal", async () => {
+    const store = await startApp(data(), paths.library());
+    navigate(paths.newFood());
+    await screen.findByLabelText('Name');
+    type('Name', 'skyr');
+    type('kcal', '63');
+    click('Eat');
+    await screen.findByLabelText('Amount of skyr');
+    click('Save (+1)');
+    await at_('/');
+    const foods = (await storedData(store)).foods;
+    const skyrFood = foods.find((f) => f.name === 'skyr')!;
+    expect(skyrFood.label.per_100.kcal).toBe(63);
+    const saved = newMeal(await storedMeals(store), [breakfast, old]);
+    expect(saved.ingredients).toEqual([{ food_id: skyrFood.id, amount: 100 }]);
+  });
+});

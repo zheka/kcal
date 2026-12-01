@@ -1,5 +1,5 @@
 import type { Food, Ingredient } from '../core/types';
-import { navigate, paths } from './router';
+import { navigate, paths, replaceRoute } from './router';
 
 /**
  * Unsaved forms, kept while the user leaves them for another screen (e.g. to make a new food
@@ -26,6 +26,15 @@ export function dropDraft(key: string): void {
 export interface MealStart {
   kind: 'meal-start';
   ingredients: Ingredient[];
+  /** A food to eat (a food form's Eat): it goes into the meal as a food form hands it back. */
+  eat?: MealFood;
+}
+
+/** A food for a meal: its id; the food if the form made or changed it, and `old`, if stored. */
+export interface MealFood {
+  id: string;
+  food?: Food;
+  old?: Food;
 }
 
 /** Opens a new meal on `date`, with these ingredients (a quick button's). */
@@ -33,6 +42,16 @@ export function startMeal(date: string, ingredients: Ingredient[]): void {
   const path = paths.newMeal(date);
   keepDraft(path, { kind: 'meal-start', ingredients } satisfies MealStart);
   navigate(path);
+}
+
+/**
+ * Opens a new meal on `date` with this food, in place of the food form (Eat): a new food, or
+ * a changed stored one, is saved with the meal.
+ */
+export function eatFood(date: string, eat: MealFood): void {
+  const path = paths.newMeal(date);
+  keepDraft(path, { kind: 'meal-start', ingredients: [], eat } satisfies MealStart);
+  replaceRoute(path);
 }
 
 /**

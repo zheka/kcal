@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import {
   deleteMeal,
   draftTable,
+  handBack,
   isChangedFood,
   isMealDraft,
   isNewFood,
@@ -26,7 +27,7 @@ import { dropDraft, loadDraft, openFoodForMeal, startFood, type MealStart } from
 import { useFormDraft } from './formDraft';
 import { IngredientsEditor } from './IngredientsEditor';
 import { ReadFailed } from './ReadFailed';
-import { goBack, paths, replaceRoute, today } from './router';
+import { goBackTo, paths, replaceRoute, today } from './router';
 import { useSave } from './save';
 import { isAppFailure } from './shell';
 import { useSnapshot, useStore } from './snapshot';
@@ -127,7 +128,11 @@ function MealComposer({
       }
       const start = kept as MealStart | undefined;
       const minute = defaultMealMinute(snapshot.meals, startDay, now);
-      return newMealDraft(store.newId(), minute, start?.ingredients ?? []);
+      const draft = newMealDraft(store.newId(), minute, start?.ingredients ?? []);
+      if (!start?.eat) return draft;
+      // A food form's Eat: a row for its food, at its last amount.
+      const eating = handBack(draft, start.eat.id, start.eat.food, start.eat.old);
+      return takePicked(eating, snapshot.meals, draftTable(snapshot.foods, eating));
     },
     isOwnDraft,
   );
@@ -145,7 +150,8 @@ function MealComposer({
     query,
     onSaved() {
       dropDraft(path);
-      goBack(dayPath(day));
+      // To the meal's day, wherever the composer was opened from (Eat again, a food's Eat).
+      goBackTo(dayPath(day));
     },
     onMerge(theirs, merged) {
       setDraft((d) => mergedDraft(d, merged, theirs));

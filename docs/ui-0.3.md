@@ -41,6 +41,12 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
   - Why: a meal is where a wrong value or a missing unit shows; one form edits a food, so the
     composer has no unit form of its own (a unit is added in the food form). Saved with the
     meal, as new foods are: a shared meal brings new and changed foods at once.
+- **A food's Eat** (the food form, not for a meal; next to Save): a new meal now, in place of
+  the food form, with a row for the food at its last amount. A new food, or a stored one that
+  the form changed, goes into the meal as from Done: saved with the meal. A stored food as it
+  is stored goes at once (nothing to save: its warnings do not stop it).
+- **A saved meal goes to its day:** back, and the screen it lands on is the meal's day, in place
+  of where the composer was opened from (Eat again on another day's meal, a food's Eat).
 - **One save helper** for all forms: it waits for `apply`, then goes back on `ok`, opens the
   conflict screen on `conflict`, and shows the message on another failure (`storage`,
   `unexpected`: the form keeps its draft).
@@ -59,20 +65,20 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
   (`encodeURIComponent`), and no fixed word is where an id can be.
 - **The hash stays** (`/kcal/#/meal/<id>`): GitHub Pages has no fallback for an unknown path.
 
-| Route              | Screen                                                  |
-| ------------------ | ------------------------------------------------------- |
-| `/`                | today                                                   |
-| `/day/<date>`      | a day                                                   |
-| `/new-meal`        | a new meal, today                                       |
-| `/new-meal/<date>` | a new meal on that day (a quick button fills its draft) |
-| `/meal/<id>`       | a meal                                                  |
-| `/meal/<id>/again` | a new meal, a copy of that meal ("Eat again")           |
-| `/library`         | the foods                                               |
-| `/new-food`        | a new food                                              |
-| `/food/<id>`       | a food                                                  |
-| `/goals`           | the goals                                               |
-| `/settings`        | the settings                                            |
-| `/menu`            | the menu                                                |
+| Route              | Screen                                                                  |
+| ------------------ | ----------------------------------------------------------------------- |
+| `/`                | today                                                                   |
+| `/day/<date>`      | a day                                                                   |
+| `/new-meal`        | a new meal, today                                                       |
+| `/new-meal/<date>` | a new meal on that day (a quick button or a food's Eat fills its draft) |
+| `/meal/<id>`       | a meal                                                                  |
+| `/meal/<id>/again` | a new meal, a copy of that meal ("Eat again")                           |
+| `/library`         | the foods                                                               |
+| `/new-food`        | a new food                                                              |
+| `/food/<id>`       | a food                                                                  |
+| `/goals`           | the goals                                                               |
+| `/settings`        | the settings                                                            |
+| `/menu`            | the menu                                                                |
 
 ## Decisions (agreed)
 

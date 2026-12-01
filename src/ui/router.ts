@@ -128,6 +128,26 @@ export function goBack(fallback = '/'): void {
   }
 }
 
+/**
+ * Leaves the current screen for `path` (a saved meal: its day): back, as `goBack`, and the
+ * screen it lands on is `path`, in place of where it was opened from if that is another one.
+ */
+export function goBackTo(path: string): void {
+  if ((history.state as { kcal?: boolean } | null)?.kcal) {
+    window.addEventListener(
+      'popstate',
+      () => {
+        if (current().path !== path) replaceRoute(path);
+      },
+      { once: true },
+    );
+    history.back();
+  } else {
+    history.replaceState(null, '', `#${path}`);
+    update();
+  }
+}
+
 /** Shows another screen in place of this one: back skips it (moving between days). */
 export function replaceRoute(path: string): void {
   history.replaceState(history.state, '', `#${path}`);

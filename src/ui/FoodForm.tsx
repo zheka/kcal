@@ -13,17 +13,18 @@ import {
   type UnitDraft,
 } from '../core/foodDraft';
 import { foodsWithBarcode, matchOf } from '../core/foods';
+import { normalizedJson } from '../core/canonical';
 import { draftFoods, handBack, isMealDraft } from '../core/mealDraft';
 import { buildFoodTable, type FoodEntry } from '../core/nutrition';
 import type { Food } from '../core/types';
 import { formName, lookUpBarcode, type LookupResult } from '../data/openFoodFacts';
 import { ConfirmButton } from './ConfirmButton';
-import { dropDraft, foodPath, keepDraft, loadDraft, type FoodStart } from './drafts';
+import { dropDraft, eatFood, foodPath, keepDraft, loadDraft, type FoodStart } from './drafts';
 import { useFormDraft } from './formDraft';
 import { CloseIcon } from './icons';
 import { Popup } from './Popup';
 import { ReadFailed } from './ReadFailed';
-import { goBack, paths, replaceRoute } from './router';
+import { goBack, paths, replaceRoute, today } from './router';
 import { useSave } from './save';
 import { ScanButton } from './ScanButton';
 import { foodSummary, ScanChoice } from './ScanChoice';
@@ -211,19 +212,41 @@ function FoodForm({
   const setUnit = (unit: UnitDraft) =>
     setDraft((d) => ({ ...d, units: d.units.map((u) => (u.id === unit.id ? unit : u)) }));
 
-  /**
-   * Saves the food as typed, deleted or not. An error stops it; so do warnings that the user
-   * has not seen yet (the first tap shows them).
-   */
+  /** Saves the food as typed, deleted or not; for a meal: hands it back. */
   function submit(deleted_at: number | undefined) {
-    const seen = submitted;
-    setSubmitted(true);
-    if (!check.food || (warnings.size > 0 && !seen)) return;
-    if (meal !== undefined) return backToMeal(meal, check.food.id, check.food, draft.old);
-    const next: Food = { ...check.food };
+    const food = checked();
+    if (!food) return;
+    if (meal !== undefined) return backToMeal(meal, food.id, food, draft.old);
+    const next: Food = { ...food };
     if (deleted_at === undefined) delete next.deleted_at;
     else next.deleted_at = deleted_at;
     save(draft.old ? { foods: [draft.old] } : {}, { foods: [next] });
+  }
+
+  /**
+   * The food as typed, if it can go: an error stops it; so do warnings that the user has not
+   * seen yet (the first tap shows them).
+   */
+  function checked(): Food | undefined {
+    const seen = submitted;
+    setSubmitted(true);
+    if (!check.food || (warnings.size > 0 && !seen)) return undefined;
+    return check.food;
+  }
+
+  /**
+   * Eat: a new meal now with this food; the meal saves it if it is new or changed. A stored
+   * food as it is stored goes at once: nothing to save, so its warnings do not stop it.
+   */
+  function eat() {
+    const unchanged =
+      draft.old !== undefined &&
+      check.food !== undefined &&
+      normalizedJson(check.food) === normalizedJson(draft.old);
+    const food = unchanged ? check.food : checked();
+    if (!food) return;
+    dropDraft(path);
+    eatFood(today.value, { id: food.id, food, ...(draft.old && { old: draft.old }) });
   }
 
   const show = (key: string) => {
@@ -348,6 +371,11 @@ function FoodForm({
         <button type="submit" class="button primary" disabled={busy}>
           {meal === undefined ? 'Save' : 'Done'}
         </button>
+        {meal === undefined && !isDeleted && (
+          <button type="button" class="button" disabled={busy} onClick={eat}>
+            Eat
+          </button>
+        )}
         {meal === undefined && isStored && !isDeleted && (
           <ConfirmButton
             class="push-right"
