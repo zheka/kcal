@@ -269,13 +269,16 @@ test('goals: a tap on a name hides its bar; the rest fill the chart', async ({ s
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-day.png` });
 });
 
+// A screen from the menu takes the menu's place, so its Close lands on the day
+// (navigation.spec.ts); a screen opened from it returns to it.
 test('the close button returns to the screen it was opened from', async ({ seeded: page }) => {
   await page.goto('#/');
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: 'Library' }).click();
-  await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible();
+  await page.locator('.food-list button').first().click();
+  await expect(page.getByRole('heading', { name: 'Food', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Menu' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
 });
