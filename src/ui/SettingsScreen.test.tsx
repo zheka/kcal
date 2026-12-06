@@ -3,7 +3,6 @@ import { deleteDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { snapshot, water } from '../core/testData';
 import type { Snapshot } from '../core/types';
-import { resetKeys } from '../ai/keys';
 import { backupJson } from '../data/backup';
 import { FORMAT_VERSION } from '../data/store';
 import { downloadText } from './download';
@@ -15,48 +14,10 @@ beforeEach(() => history.replaceState(null, '', '#/'));
 afterEach(async () => {
   cleanup();
   vi.mocked(downloadText).mockClear();
-  resetKeys();
   await deleteDB('kcal-settings');
 });
 
-/** Pastes `value` into the key field `label` and saves it. */
-async function paste(label: string, value: string) {
-  fireEvent.input(await screen.findByLabelText(label), { target: { value } });
-  fireEvent.click(screen.getByRole('button', { name: `Save ${label.toLowerCase()}` }));
-}
-
-/** Matches a saved key's line by its end, though the end is its own element. */
-const saved = (label: string, end: string) => (_: string, el: Element | null) =>
-  !!el?.classList.contains('key-saved') &&
-  el.textContent === `${label} saved on this device (…${end})`;
-
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-
-describe('Gemini keys', () => {
-  it('keeps each key in the device settings, shows its end, and forgets it', async () => {
-    await startApp(snapshot(), '/settings');
-    await paste('Key', ' AIzaFirst1234 ');
-    await screen.findByText(saved('Key', '1234'));
-    expect(screen.getByLabelText('Key 2')).toBeTruthy(); // still empty
-
-    await paste('Key 2', 'AIzaSecond5678');
-    await screen.findByText(saved('Key 2', '5678'));
-
-    // Read back from the settings, as on the next start.
-    cleanup();
-    resetKeys();
-    await startApp(snapshot(), '/settings');
-    await screen.findByText(saved('Key', '1234'));
-    expect(screen.getByText(saved('Key 2', '5678'))).toBeTruthy();
-
-    // One tap only arms Forget; the key stays until the second.
-    click('Forget key');
-    expect(screen.getByText(saved('Key', '1234'))).toBeTruthy();
-    click('Tap again to forget');
-    await waitFor(() => expect(screen.getByPlaceholderText('Key: cheap Gemini key')).toBeTruthy());
-    expect(screen.getByText(saved('Key 2', '5678'))).toBeTruthy();
-  });
-});
 
 describe('Backup', () => {
   /** Picks `data`, as a backup file, in the import field. */
@@ -86,7 +47,6 @@ describe('Backup', () => {
     expect(await screen.findByText('Saved: 3 foods, 2 meals')).toBeTruthy();
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'Backup',
-      'Gemini',
     ]);
     expect(screen.getByText(`Data format kcal ${FORMAT_VERSION}`)).toBeTruthy();
   });

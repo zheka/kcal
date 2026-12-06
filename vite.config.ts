@@ -1,11 +1,10 @@
 /// <reference types="vitest/config" />
 import { execSync } from 'node:child_process';
-import { defineConfig, type Plugin, type UserConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { APP_NAME } from './src/config.ts';
 import { VitePWA } from 'vite-plugin-pwa';
 
-/** What the app's build and the lab's (vite.lab.config.ts) have in common. */
-export const shared = {
+export default defineConfig({
   // Served from https://zheka.github.io/kcal/
   base: '/kcal/',
   define: {
@@ -15,10 +14,6 @@ export const shared = {
   oxc: {
     jsx: { runtime: 'automatic', importSource: 'preact' },
   },
-} satisfies UserConfig;
-
-export default defineConfig({
-  ...shared,
   // Fixed ports of their own, away from Vite's defaults (5173, 4173) that other local projects
   // use; strictPort fails loudly instead of silently moving to another port.
   server: { port: 5280, strictPort: true },

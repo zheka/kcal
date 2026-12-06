@@ -22,7 +22,6 @@ interface InboxSchema extends DBSchema {
   inbox: { key: number; value: Share };
 }
 
-// Not `kcal-lab-…`: the lab's "Clear all lab data" deletes those.
 const DB_NAME = 'kcal-share';
 const DB_VERSION = 1;
 

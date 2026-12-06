@@ -1126,17 +1126,6 @@ a.barcode-digits {
   padding-left: 1.25em;
 }
 
-/* A key in the settings: the field or what's saved takes the row, its button beside it. */
-
-.key-field > .input,
-.key-saved {
-  flex: 1;
-  min-width: 0;
-}
-
-.key-saved .nowrap {
-  white-space: nowrap;
-}
 /* Drive backup */
 
 .drive-setup {

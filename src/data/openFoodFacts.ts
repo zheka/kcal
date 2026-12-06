@@ -6,7 +6,7 @@ import { withRetries } from './retry.ts';
 /**
  * Looking up a scanned barcode on Open Food Facts (https://world.openfoodfacts.org), the free
  * open database of food products. Only the barcode is sent. The result fills the food form
- * (nothing is stored until the user saves), and the lab sends it to the model as it is.
+ * (nothing is stored until the user saves).
  */
 
 /**
