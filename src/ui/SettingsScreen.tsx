@@ -7,7 +7,6 @@ import { FORMAT_VERSION, type Store } from '../data/store';
 import { ConfirmButton } from './ConfirmButton';
 import { downloadText } from './download';
 import { DriveSection } from './DriveBackup';
-import { GeminiKeys } from './GeminiKeys';
 import { failureMessage, ReadFailed } from './ReadFailed';
 import { isAppFailure, report } from './shell';
 import { useSnapshot, useStore } from './snapshot';
@@ -17,15 +16,13 @@ const ALL = {};
 
 /**
  * The app itself: its data as a whole (the backup: export, import; delete all data; what is
- * saved, the format), and the keys of the providers the app asks (each the user's own, kept on
- * this device only, never in a backup).
+ * saved, the format), and its backup to Google Drive.
  */
 export function SettingsScreen() {
   return (
     <div class="form">
       <Backup />
       <DriveSection />
-      <GeminiKeys />
     </div>
   );
 }

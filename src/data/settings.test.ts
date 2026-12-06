@@ -34,40 +34,40 @@ afterEach(() => {
 describe('settings', () => {
   it('keeps a value by name, across windows; "" removes it', async () => {
     const a = createSettings({ factory: spied() });
-    expect(await a.get('gemini')).toEqual({ ok: true, value: undefined });
-    expect(await a.set('gemini', 'k1')).toEqual({ ok: true, value: undefined });
+    expect(await a.get('name')).toEqual({ ok: true, value: undefined });
+    expect(await a.set('name', 'k1')).toEqual({ ok: true, value: undefined });
     const b = createSettings({ factory: spied() });
-    expect(await b.get('gemini')).toEqual({ ok: true, value: 'k1' });
-    await b.set('gemini', '');
-    expect(await a.get('gemini')).toEqual({ ok: true, value: undefined });
+    expect(await b.get('name')).toEqual({ ok: true, value: 'k1' });
+    await b.set('name', '');
+    expect(await a.get('name')).toEqual({ ok: true, value: undefined });
   });
 
   it('is a separate database: import and reset of kcal do not touch it', async () => {
     const settings = createSettings({ factory: spied() });
-    await settings.set('gemini', 'k1');
+    await settings.set('name', 'k1');
     const store = createStore({ factory: spied() });
     await store.importAll(snapshot());
     await store.reset();
-    expect(await settings.get('gemini')).toEqual({ ok: true, value: 'k1' });
+    expect(await settings.get('name')).toEqual({ ok: true, value: 'k1' });
     const out = await store.exportAll();
     expect(JSON.stringify(out)).not.toContain('k1');
   });
 
   it('gives unavailable when it does not open, for that call only', async () => {
     const settings = createSettings({ factory: spied(1) });
-    expect(await settings.get('gemini')).toEqual({
+    expect(await settings.get('name')).toEqual({
       ok: false,
       reason: 'unavailable',
       message: 'blocked',
     });
-    expect(await settings.get('gemini')).toEqual({ ok: true, value: undefined });
+    expect(await settings.get('name')).toEqual({ ok: true, value: undefined });
   });
 
   it('opens again after the browser closes the connection', async () => {
     const settings = createSettings({ factory: spied() });
-    await settings.set('gemini', 'k1');
+    await settings.set('name', 'k1');
     forceCloseDatabase(connections[0] as never); // its types want fake-indexeddb's class
-    expect(await settings.get('gemini')).toEqual({ ok: true, value: 'k1' });
+    expect(await settings.get('name')).toEqual({ ok: true, value: 'k1' });
     expect(connections).toHaveLength(2);
   });
 
@@ -76,13 +76,13 @@ describe('settings', () => {
     vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(() => {
       throw new DOMException('The disk is full', 'QuotaExceededError');
     });
-    expect(await settings.set('gemini', 'k1')).toEqual({
+    expect(await settings.set('name', 'k1')).toEqual({
       ok: false,
       reason: 'storage',
       message: 'The disk is full',
     });
-    expect(await settings.get('gemini')).toEqual({ ok: true, value: undefined });
-    expect(await settings.set('gemini', 'k1')).toEqual({ ok: true, value: undefined });
+    expect(await settings.get('name')).toEqual({ ok: true, value: undefined });
+    expect(await settings.set('name', 'k1')).toEqual({ ok: true, value: undefined });
   });
 
   it('gives unexpected for a value that is not a string', async () => {

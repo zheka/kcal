@@ -14,7 +14,7 @@ imported. This document tells, for each version, what the move loses.
 keys) of the 0.2 database `kcal`: the 0.2 data stays on the device until the move, even if the
 app updates before the backup is taken. A cleanup build after the move removes them. Take the
 0.2 backup before the update: after it, the data is reachable only with Chrome remote
-debugging. The API key is entered again in the settings.
+debugging. The API key is not carried over: kcal no longer has one.
 
 **Lost by design (agreed):**
 

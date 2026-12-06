@@ -1,7 +1,6 @@
 /**
  * Trying a request again after errors worth retrying (a busy or unreachable server), waiting
- * longer each time. Used for Open Food Facts lookups; model requests have their provider's own
- * (docs/ai.md).
+ * longer each time. Used for Open Food Facts lookups.
  */
 export interface RetryOptions {
   /** The waits before each new try, in ms: their number is how many more tries there are. */
