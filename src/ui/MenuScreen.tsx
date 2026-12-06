@@ -1,23 +1,27 @@
 import { checkForUpdate, installUpdate, updateState, type UpdateState } from '../pwa';
 import { DRIVE_DOT_LABEL, DriveDot, useDriveNeedsResume } from './DriveBackup';
-import { navigate, paths } from './router';
+import { paths, replaceRoute } from './router';
 
-/** Where to go (Library, Goals, Settings), and last the app's version, which also updates it. */
+/**
+ * Where to go (Library, Goals, Settings), and last the app's version, which also updates it.
+ * An item opens its screen in place of the menu: the menu is a chooser, not a step back to, so
+ * Close and back on that screen return to where the menu was opened from.
+ */
 export function MenuScreen() {
   const needsResume = useDriveNeedsResume();
   return (
     <div class="menu">
-      <button type="button" class="menu-item" onClick={() => navigate(paths.library())}>
+      <button type="button" class="menu-item" onClick={() => replaceRoute(paths.library())}>
         Library
       </button>
-      <button type="button" class="menu-item" onClick={() => navigate(paths.goals())}>
+      <button type="button" class="menu-item" onClick={() => replaceRoute(paths.goals())}>
         Goals
       </button>
       <button
         type="button"
         class="menu-item"
         aria-label={needsResume ? `Settings, ${DRIVE_DOT_LABEL}` : undefined}
-        onClick={() => navigate(paths.settings())}
+        onClick={() => replaceRoute(paths.settings())}
       >
         Settings
         {needsResume && <DriveDot />}

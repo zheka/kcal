@@ -67,6 +67,15 @@ describe('routes', () => {
     expect(title()).toBe('Goals');
   });
 
+  it('a screen opened from the menu closes to where the menu was opened from', async () => {
+    start(storeWith(), '/day/2020-11-28');
+    click('Menu');
+    click('Settings');
+    expect(title()).toBe('Settings');
+    click('Close');
+    await waitFor(() => expect(route.value.path).toBe('/day/2020-11-28'));
+  });
+
   it('opens the menu from the day', () => {
     start(storeWith(), '/day/2020-11-28');
     expect(title()).toBe('Sat, Nov 28');

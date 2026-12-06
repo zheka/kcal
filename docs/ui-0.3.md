@@ -80,6 +80,10 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 | `/settings`        | the settings                                                            |
 | `/menu`            | the menu                                                                |
 
+- **The menu is a chooser, not a step:** an item opens its screen in place of the menu, so
+  Close and back on it return to where the menu was opened from (today → menu → settings →
+  Close → today). A screen opened from that one (a food of the library) closes to it.
+
 ## Decisions (agreed)
 
 - **Events that must not occur** (a conflict, a failure of the store) show one full screen
