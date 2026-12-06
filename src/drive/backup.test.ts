@@ -80,7 +80,10 @@ beforeEach(async () => {
   await raw.importAll(snapshot());
 });
 
-function setupWith(opts: { token?: string; saved?: Setup; online?: boolean } = {}) {
+/** `delayMs`: the wait after a write; short, but longer where writes must land within it. */
+function setupWith(
+  opts: { token?: string; saved?: Setup; online?: boolean; delayMs?: number } = {},
+) {
   const settings = memorySettings(opts.saved ? { [SETTING]: JSON.stringify(opts.saved) } : {});
   const auth = fakeAuth(opts.token);
   const api = fakeApi();
@@ -91,7 +94,7 @@ function setupWith(opts: { token?: string; saved?: Setup; online?: boolean } = {
     api,
     auth,
     now: () => NOW,
-    delayMs: 5,
+    delayMs: opts.delayMs ?? 5,
     events: { addEventListener: () => undefined },
     online: () => isOnline,
   });
@@ -158,7 +161,8 @@ describe('Drive backup: set up', () => {
 
 describe('Drive backup: working', () => {
   it('backs up once after writes close together', async () => {
-    const { drive, store, api, kept } = setupWith({ token: 't', saved: setup() });
+    // Two writes take more than 5 ms on a busy machine.
+    const { drive, store, api, kept } = setupWith({ token: 't', saved: setup(), delayMs: 300 });
     await drive.start();
     await write(store);
     await write(store);
