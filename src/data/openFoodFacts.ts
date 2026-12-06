@@ -9,35 +9,13 @@ import { withRetries } from './retry.ts';
  * (nothing is stored until the user saves).
  */
 
-/**
- * What Open Food Facts says about a product: its data only, in a shape of ours. What helps tell
- * which product it is (on a photo, from a text), its nutrition as we track it, and its name in
- * the language to answer in.
- */
+/** What Open Food Facts says about a product, as far as the food form uses it. */
 export interface ScannedProductData {
-  code: string;
-  /** The product's language, of what's printed on it (`de`). */
-  language?: string;
-  /**
-   * Names by language: the product's language (`unknown` when not given), and the answer language
-   * when someone gave it.
-   */
-  names: Record<string, string>;
-  /** What kind of product it is, often printed under the name (`generic_name`). */
-  description?: string;
+  /** The product's name as printed. */
+  name?: string;
   /** All its brands, in the database's order (`Danone, Activia`). */
   brands: string[];
-  /** Categories in Open Food Facts' taxonomy, general to specific (`en:skyrs`). */
-  categories: string[];
-  /** The ingredients as printed (product language). */
-  ingredients?: string;
-  /** The pack size as printed: `450 g`, `6 x 125 g`. */
-  quantity?: string;
-  /** One serving as printed: `1 Riegel (45 g)`. */
-  servingSize?: string;
-  /** One serving in g (ml for a drink). */
-  serving?: number;
-  /** A drink: values per 100 ml, serving in ml. */
+  /** A drink: values per 100 ml. */
   liquid: boolean;
   /** Label values per 100 g (or 100 ml); only those the database gives. */
   per100: Nutrients;
@@ -50,19 +28,7 @@ export type LookupResult =
   | { kind: 'offline' }
   | { kind: 'error' };
 
-const FIELDS = [
-  'lang',
-  'product_name',
-  'generic_name',
-  'brands',
-  'categories_tags',
-  'ingredients_text',
-  'quantity',
-  'product_quantity_unit',
-  'serving_size',
-  'serving_quantity',
-  'nutriments',
-];
+const FIELDS = ['product_name', 'brands', 'quantity', 'product_quantity_unit', 'nutriments'];
 
 /** Waits before each new try of a busy or unreachable Open Food Facts. */
 export const LOOKUP_RETRY_DELAYS_MS = [1_000, 3_000];
@@ -73,11 +39,7 @@ export const LOOKUP_TIMEOUT_MS = 8_000;
 const BUSY = [429, 500, 502, 503, 504];
 
 export interface LookupOptions {
-  /** The language to answer in: its name is asked for too (`ru`). */
-  language?: string;
   timeoutMs?: number;
-  /** Before another try (from 2), of how many. */
-  onRetry?: (attempt: number, of: number) => void;
   wait?: (ms: number) => Promise<void>;
 }
 
@@ -87,10 +49,9 @@ export async function lookUpBarcode(
   barcode: string,
   options: LookupOptions = {},
 ): Promise<LookupResult> {
-  const { language, timeoutMs = LOOKUP_TIMEOUT_MS, onRetry, wait } = options;
+  const { timeoutMs = LOOKUP_TIMEOUT_MS, wait } = options;
   if (!navigator.onLine) return { kind: 'offline' };
-  const fields = [...FIELDS, ...(language ? [`product_name_${language}`] : [])].join(',');
-  const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json?fields=${fields}`;
+  const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json?fields=${FIELDS.join(',')}`;
 
   const once = async (): Promise<LookupResult> => {
     const controller = new AbortController();
@@ -100,7 +61,7 @@ export async function lookUpBarcode(
       if (response.status === 404) return { kind: 'not-found' };
       if (BUSY.includes(response.status)) throw new Retriable(`HTTP ${response.status}`);
       if (!response.ok) return { kind: 'error' };
-      return parseProduct(await response.json(), barcode, language);
+      return parseProduct(await response.json());
     } catch (err) {
       if (err instanceof Retriable) throw err;
       // timed out, or the network failed while online: worth another try
@@ -115,7 +76,6 @@ export async function lookUpBarcode(
     return await withRetries(once, {
       delays: LOOKUP_RETRY_DELAYS_MS,
       retriable: (err) => err instanceof Retriable && navigator.onLine,
-      onRetry: (_err, attempt, of) => onRetry?.(attempt, of),
       ...(wait && { wait }),
     });
   } catch {
@@ -124,43 +84,18 @@ export async function lookUpBarcode(
 }
 
 /** Reads the API's answer: `{ status: 1, product: { … } }`, or status 0 when unknown. */
-export function parseProduct(json: unknown, code: string, language?: string): LookupResult {
+export function parseProduct(json: unknown): LookupResult {
   const answer = json as { status?: number; product?: Record<string, unknown> };
   if (answer?.status !== 1 || !answer.product) return { kind: 'not-found' };
   const p = answer.product;
-  const text = (key: string) => {
-    const v = p[key];
-    return typeof v === 'string' && cleanText(v) ? cleanText(v) : undefined;
-  };
-
-  const productLanguage = text('lang');
-  const names: Record<string, string> = {};
-  const name = text('product_name');
-  if (name) names[productLanguage ?? 'unknown'] = name;
-  const answerName = language ? text(`product_name_${language}`) : undefined;
-  if (language && answerName) names[language] = answerName;
-
-  const serving = number(p.serving_quantity);
-  const description = text('generic_name');
-  const ingredients = text('ingredients_text');
-  const quantity = text('quantity');
-  const servingSize = text('serving_size');
+  const name = typeof p.product_name === 'string' ? cleanText(p.product_name) : '';
+  const brands = typeof p.brands === 'string' ? p.brands : '';
   const data: ScannedProductData = {
-    code,
-    ...(productLanguage && { language: productLanguage }),
-    names,
-    ...(description && { description }),
-    brands: (text('brands') ?? '')
+    ...(name && { name }),
+    brands: brands
       .split(',')
       .map((b) => cleanText(b))
       .filter(Boolean),
-    categories: Array.isArray(p.categories_tags)
-      ? p.categories_tags.filter((c): c is string => typeof c === 'string')
-      : [],
-    ...(ingredients && { ingredients }),
-    ...(quantity && { quantity }),
-    ...(servingSize && { servingSize }),
-    ...(serving !== undefined && serving > 0 && { serving }),
     liquid: isLiquid(p),
     per100: per100((p.nutriments ?? {}) as Record<string, unknown>),
   };
@@ -202,15 +137,11 @@ function number(v: unknown): number | undefined {
 }
 
 /**
- * A name for the food form: the name in `language` (else the product's own) with its first
- * brand, e.g. "Skyr Natur (Arla)"; empty when the database has neither.
+ * A name for the food form: the product's name with its first brand, e.g. "Skyr Natur (Arla)";
+ * empty when the database has neither.
  */
-export function formName(data: ScannedProductData, language?: string): string {
-  const name =
-    (language && data.names[language]) ||
-    (data.language && data.names[data.language]) ||
-    Object.values(data.names)[0] ||
-    '';
+export function formName(data: ScannedProductData): string {
+  const name = data.name ?? '';
   const brand = data.brands[0] ?? '';
   if (!brand) return name;
   if (!name) return brand;

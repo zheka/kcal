@@ -25,11 +25,8 @@ vi.mock('../data/openFoodFacts', async (original) => ({
 const skyr: LookupResult = {
   kind: 'found',
   data: {
-    code: '4006040002093',
-    names: { de: 'Skyr Natur' },
-    language: 'de',
+    name: 'Skyr Natur',
     brands: ['Arla'],
-    categories: [],
     per100: { kcal: 63, protein_g: 11, fat_g: 0.2, carbs_g: 4 },
     liquid: false,
   },
