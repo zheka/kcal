@@ -207,7 +207,7 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
 | Food form     | as above                                                                                                              |
 | Library       | foods only                                                                                                            |
 | Goals         | at least and at most for each nutrient; no history                                                                    |
-| Settings      | export and import of the 0.3 backup; reset; Gemini keys in `kcal-settings`                                            |
+| Settings      | export and import of the 0.3 backup; reset                                                                            |
 
 ## Later (after the port)
 

@@ -28,6 +28,10 @@ still undecided.
 - **Natural amounts.** Amounts are entered in the unit that is convenient for that product:
   grams, millilitres, pieces, cups, spoons, servings.
 - **Offline-first, serverless.** A PWA hosted as static files; all data on the device.
+- **No AI in the app.** No model calls, no API keys. A food or a meal is recognised outside
+  (the Gemini app, from a photo or a description) and arrives as JSON through the share sheet
+  ([share-target.md](share-target.md)), where kcal checks it and opens it for review before
+  anything is saved. The app stays offline and simple; the prompt changes without a release.
 - **Data stays easy to inspect, back up, and fix with scripts.** A versioned JSON backup,
   strict import.
 
@@ -307,13 +311,8 @@ screen stays about today.)_
 - Settings (a screen from the menu): the app itself. First **Backup**: Export and Import, what
   is saved (`Saved: 12 products, 3 recipes, 140 meals`), its size and the data format's version
   (`0.05 MB · data format kcal 0.2.0`), shown apart from the app's version, as the two change
-  independently. Then **Gemini**: the keys, **Key** ("Cheap Gemini key": free tier, asked
-  first) and **Key 2** ("Reliable Gemini key": paid, spent only when a task needs its answer
-  sooner), the user's own: kept in the device settings, IndexedDB `kcal-settings`
-  ([storage.md](storage.md#settings)), never in a backup, sent only to Gemini. Which model a
-  task asks, with which thinking and temperature, and how soon it needs the answer, is built
-  in (`src/ai/tasks.ts`), not a setting: each task's prompt is tuned to exactly that, so it
-  changes through the bench and a new build. How the keys and retries serve that: [ai.md](ai.md).
+  independently. Then **Google Drive**: the backup to a Drive file
+  ([drive-backup.md](drive-backup.md)).
 
 ## Technical design
 

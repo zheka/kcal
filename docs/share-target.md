@@ -50,9 +50,7 @@ and changes the manifest in a later version.
 
 The inbox design is in [storage.md](storage.md#the-inbox): a database of its own,
 `kcal-share`; writers only add; the app takes all shares in one transaction, and only when the
-stored data is ready. The name fits the shared origin (zheka.github.io's `SHARED-ORIGIN.md`)
-and must not start with `kcal-lab-`: the lab's "Clear all lab data" deletes every database
-with that prefix.
+stored data is ready. The name fits the shared origin (zheka.github.io's `SHARED-ORIGIN.md`).
 
 ## What is built
 
@@ -62,7 +60,7 @@ The debugging build was skipped: the first build already does something useful.
   `title`, `text`, `url`, `files` accepting `*/*`); vite-plugin-pwa in `injectManifest` mode with
   our own `src/sw.ts`. `manifest.webmanifest` is not in `globPatterns`: the plugin adds it, and
   listed twice (with two revisions) it makes Workbox throw, so the worker never starts.
-- **`src/sw.ts`**: the precache, the navigation route to `index.html` (not `/kcal/lab/`), the
+- **`src/sw.ts`**: the precache, the navigation route to `index.html`, the
   `SKIP_WAITING` listener, and the share route: it stores `{ at, title, text, url, files }` in
   the inbox and answers 303 to `/kcal/#/`.
 - **`tsconfig.sw.json`** for `src/sw.ts` alone (`lib: ["ES2023", "WebWorker"]`), excluded from
@@ -157,8 +155,8 @@ share (plain code, tested in jsdom) and routes it:
 | -------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | Kcal JSON with products or meals | parses, passes `validate.ts` | the import (the next step): a product form for one product, the meal composer for one meal, a list for several |
 | an Open Food Facts link          | the URL's pattern, a barcode | the product form with that barcode (`ProductRequest.barcode`: looked up, as after a scan)                      |
-| a photo                          | `image/*`                    | the AI screen ([dishes-and-ai.md](dishes-and-ai.md)): a meal by default, a product for a label                 |
-| other text or a link             | the rest                     | the AI screen as text; until then the popup says it can't be used                                              |
+| a photo                          | `image/*`                    | a popup: it can't be used (kcal has no AI: a photo goes to the Gemini app, which shares JSON)                  |
+| other text or a link             | the rest                     | a popup: it can't be used                                                                                      |
 
 **Prefilling uses what the forms have** ([src/ui/drafts.ts](../src/ui/drafts.ts)):
 

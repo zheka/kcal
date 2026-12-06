@@ -8,9 +8,8 @@ This document is the design of all data that kcal keeps in the browser. Status (
 | Data               | Where                                                      | In a backup | Writers              |
 | ------------------ | ---------------------------------------------------------- | ----------- | -------------------- |
 | Stored data        | IndexedDB `kcal`: `foods`, `meals`, `goals`, `preferences` | yes         | app windows          |
-| Device settings    | IndexedDB `kcal-settings`: `settings` (API keys too)       | no          | app windows          |
+| Device settings    | IndexedDB `kcal-settings`: `settings`                      | no          | app windows          |
 | Shares (the inbox) | IndexedDB `kcal-share`: `inbox`                            | no          | service worker, app  |
-| Lab data           | IndexedDB `kcal-lab-*`                                     | no          | lab pages            |
 | App files          | Cache Storage (Workbox precache)                           | no          | service worker       |
 | Old stored data    | `localStorage` key `kcal`; `kcal`: `secrets`; not read     | —           | versions up to 0.2.x |
 
@@ -255,17 +254,16 @@ them.
 
 ## Settings
 
-A setting is for this device only, for example an API key. Preferences are for the user, so
+A setting is for this device only, for example the Drive backup's setup. Preferences are for the user, so
 they are in `kcal` and in the backup.
 
 - **Settings are in a separate database**, `kcal-settings`, store `settings`, by name.
 - **No setting goes out of the device.** Backup and export do not read `kcal-settings`. Import
-  and reset do not change it. Thus, an API key needs no special rule.
+  and reset do not change it. Thus, nothing secret needs a special rule.
 - **Its schema does not change:** version 1. Thus, a new `kcal` schema does not delete the
   settings.
 - **A failure is for its call.** If `kcal-settings` does not open, each settings call gives
   the failure; `kcal` does not depend on it.
-- Its name does not start with `kcal-lab-`: "Clear all lab data" deletes those databases.
 
 <!-- prettier-ignore -->
 ```ts

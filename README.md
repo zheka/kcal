@@ -7,11 +7,12 @@ on the device (IndexedDB).
 Live: https://zheka.github.io/kcal/
 
 See [docs/design.md](docs/design.md) for the design and decisions, and
-[docs/barcodes.md](docs/barcodes.md) for the open discussion of barcodes and packs,
-[docs/ai.md](docs/ai.md) for how a model is asked (tasks, providers, keys, retries), and
-[docs/lab.md](docs/lab.md) for the AI experiment in the lab;
-[docs/gemini-and-drive.md](docs/gemini-and-drive.md) has the plan to move the AI out of the app,
-and [docs/drive-backup.md](docs/drive-backup.md) the backup to a Google Drive file.
+[docs/barcodes.md](docs/barcodes.md) for the open discussion of barcodes and packs;
+[docs/gemini-and-drive.md](docs/gemini-and-drive.md) has the plan for the AI outside the app,
+and [docs/drive-backup.md](docs/drive-backup.md) the backup to a Google Drive file. kcal has no
+AI: foods and meals are recognised in the Gemini app, with the skills in `gemini/` (and notes
+for editing them in `gemini/notes.md`), and arrive by sharing
+([docs/share-target.md](docs/share-target.md)).
 
 ## Development
 
@@ -19,14 +20,13 @@ Requires Node 26 (see `.nvmrc`).
 
 ```bash
 npm install
-npm run dev        # dev server at http://localhost:5280/kcal/, in a Pixel 8a frame (?full: full width);
-                   # the lab at http://localhost:5280/kcal/lab/
+npm run dev        # dev server at http://localhost:5280/kcal/, in a Pixel 8a frame (?full: full width)
 npm test           # unit and UI tests (Vitest, jsdom)
 npm run e2e        # layout tests in Chromium at Pixel 8a size (Playwright; builds and serves the app)
 npm run lint       # ESLint
 npm run format     # Prettier
 npm run typecheck  # TypeScript
-npm run build      # type-check + production build into dist/ (the lab into dist/lab/)
+npm run build      # type-check + production build into dist/
 npm run preview    # serve dist/ at http://localhost:4280/kcal/ (offline mode, updates)
 ```
 
@@ -55,7 +55,7 @@ src/
     format.ts       reading typed numbers, formatting amounts
   data/
     store.ts        the IndexedDB database `kcal`: read, apply, import, export, reset
-    settings.ts     device settings (the database `kcal-settings`): the Gemini keys
+    settings.ts     device settings (the database `kcal-settings`): the Drive backup's setup
     backup.ts       the backup file: versioned, strict import
     openFoodFacts.ts  barcode lookups
     inbox.ts        the share inbox (the database `kcal-share`): the worker adds, the app takes
@@ -66,7 +66,6 @@ src/
   pwa.ts          service worker registration
   sw.ts           the service worker: offline cache, the share target's POST
   share.tsx       a share on start: a food opens the new food form, anything else a popup
-  lab/            AI experiments, apart from the app (see Lab below)
   **/*.test.ts(x) tests next to the code they test (run in Europe/Berlin time)
 ```
 
@@ -115,44 +114,6 @@ kcal is a PWA: open https://zheka.github.io/kcal/ in Chrome and choose **⋮ →
 version downloads in the background and takes over on the next launch, or right away from the
 menu: **App version** shows the build (its commit and date), and a tap checks for an update or installs
 one that is ready.
-
-## Lab
-
-AI experiments run on real devices at https://zheka.github.io/kcal/lab/, one at a time, apart
-from the app:
-
-```
-lab/index.html    the lab's page: loads the experiment running now, or src/lab/none/
-src/lab/
-  none/           "No experiment running", and clearing what earlier ones left
-  storage/        openLab(id): an experiment's own IndexedDB database, kcal-lab-<id>, with
-                  one data object, files (photos), secrets (never downloaded) and logs (the
-                  download); clearLab(): deletes every kcal-lab-* database
-  ai/             (src/ai/) model requests and replies, provider-neutral (model.ts,
-                  provider.ts), and Gemini (gemini/: its wire, plan and keys), see
-                  docs/ai.md; shrinking photos to send
-  meal/           the meal request with prompt v6: settings, prompt, schema, the forgiving
-                  reader, processing (totals, questions) and the text view; pure, also run by
-                  scripts/meal.ts (one meal from the command line) and scripts/meal-bench.ts,
-                  see docs/lab-meal-prompt.md
-  composer/       running now: the meal composer (photos, text and barcodes → a meal of
-                  dishes and products by prompt v6, its questions answered on the phone),
-                  see docs/lab.md
-  <experiment>/   one experiment: its page (main.tsx), UI, settings and logic
-```
-
-Each experiment is a page of its own: it uses what it needs from `storage/` and draws its own
-settings, Download and Clear. To run another one, point `lab/index.html` at its `main.tsx`
-(or at `none/` when nothing runs).
-
-- **Its own build** (`vite.lab.config.ts`, after the app's), so nothing of the lab reaches the
-  app's bundle or its service worker. The app's service worker leaves `/kcal/lab/` to the
-  network, also typed as `/kcal/lab` (the navigation route's denylist in `src/sw.ts`). The lab
-  has no service worker: it needs a connection. A phone with an older app version shows the
-  app there until the app has updated (open it, close it fully, open it again).
-- **Read-only access to the app's data.** ESLint keeps them apart: the app never imports the
-  lab, and the lab never imports the app's state or the functions that write its data.
-- **Not linked from the app** and not indexed (`noindex`): it's opened by its address.
 
 ## Dependencies
 

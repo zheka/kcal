@@ -5,13 +5,19 @@ product fills the forms), and the data model that needs (meals made of dishes, p
 against my library, barcodes of their own).
 
 Status (2026-11-26): **under discussion, nothing built. The data model is reviewed; the UI is
-next.** Nothing in [design.md](design.md), [barcodes.md](barcodes.md) or [lab.md](lab.md) changes
+next.** Nothing in [design.md](design.md) or [barcodes.md](barcodes.md) changes
 until the whole is agreed. The reasoning and the rejected options are written up when it is final.
 
 2026-11-27: the AI is to leave the app: recognition moves to the Gemini app, which reads a Drive
 folder kcal keeps and shares JSON back ([gemini-and-drive.md](gemini-and-drive.md)). The data
 model below still holds; its parts about a model called from kcal (keys, AI context, logs, the
 [ai] tap) are to be rewritten around the exchange format.
+
+2026-12-06: the AI and the lab are removed from the app. Everything below about a model called
+from kcal no longer holds: the AI context and the log (On the device only), the AI context's
+expiry (Settings), steps 4, 5 and 9 and the AI context in 7 (How one turns into another), the AI
+screen and the library in the meal prompt (Agreed so far), and the lab's retirement. A shared
+meal (the exchange format) takes the place of "an AI answer". To rewrite when dishes come back.
 
 **The principle over all of it:** everything works offline, with no model; the model only takes
 the hassle when it is there, and never holds up a quick action (no waiting for it after a scan).

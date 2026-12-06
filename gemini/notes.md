@@ -6,9 +6,9 @@ part of any skill: never upload it with one.
 The source: the lab's meal composer, where kcal asked Gemini Flash-Lite through the API with its
 own prompt (v4 to v6, November 2026), and 1,000 example meals written by hand to test that
 prompt's format. The format (questions as chips, ranges for each amount) is gone; what it learned
-about the model and about meals is below. The full record is in this repo's history before the
-AI left the app: `docs/lab-meal-prompt.md`, `docs/lab-meal-format.md`,
-`docs/lab-meal-examples.md`.
+about the model and about meals is below. The full record is in this repo's history, at commit
+ad0f88c: `docs/lab-meal-prompt.md` (the rules and why), `docs/lab-meal-format.md` (the format,
+how it came about, when to ask), `docs/lab-meal-examples.md` (the 1,000 meals).
 
 The Gemini app runs a different model in a conversation, so these are hints to check, not
 rules: a lesson from Flash-Lite may not hold there, and a rule it needed may be noise there.

@@ -3,10 +3,11 @@
 The plan for where photo recognition goes: out of kcal and into the Gemini app, which gets its
 context from a Google Drive folder kcal keeps, and hands its result back through the share sheet.
 
-Status (2026-11-27): **the direction is agreed, nothing built.** The AI code stays in the app and
-the lab for now: first comes the work needed either way (see [Order of work](#order-of-work)).
-Where [dishes-and-ai.md](dishes-and-ai.md) assumes a model called from kcal, this plan replaces it
-once the AI is removed.
+Status (2026-12-06): **the AI is out of the app**: the exchange format (food and meal shares) is
+built, and the AI code, the lab and the bench are removed. What the lab taught about the model
+and about meals is in [gemini/notes.md](../gemini/notes.md). Next: the folder (export to Drive).
+Where [dishes-and-ai.md](dishes-and-ai.md) assumes a model called from kcal, this plan replaces
+it.
 
 ## The idea
 
@@ -77,8 +78,8 @@ Neither is a place the store keeps data: the export follows the store's changes 
 1. Fixes (the installed app's icon) and the store on IndexedDB ([storage.md](storage.md)).
 2. The share inbox and the share target's debugging build ([share-target.md](share-target.md)).
 3. The manual Gemini test above.
-4. The exchange format, then removing the AI from the app; what becomes of the lab and the
-   bench is decided then.
+4. The exchange format, then removing the AI from the app. Done (2026-12-06): the lab and the
+   bench went with it.
 5. Export to Drive. Its first step, the backup to one Drive file, is built:
    [drive-backup.md](drive-backup.md).
 6. Sync, later.
