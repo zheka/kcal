@@ -73,6 +73,10 @@ export function IngredientsEditor({
         const status = isNew(food.id) ? 'new' : isChanged(food.id) ? 'changed' : undefined;
         return (
           <div class="ingredient" key={row.key}>
+            <p class="ingredient-values">
+              {status && <span class="food-status">{status} · </span>}
+              {portion ? <MealValues n={portion} goals={goals} /> : '–'}
+            </p>
             <div class="ingredient-main">
               <button
                 type="button"
@@ -112,10 +116,6 @@ export function IngredientsEditor({
                 <CloseIcon />
               </button>
             </div>
-            <p class="ingredient-values">
-              {status && <span class="food-status">{status} · </span>}
-              {portion ? <MealValues n={portion} goals={goals} /> : '–'}
-            </p>
             {error && <p class="error">{error}</p>}
           </div>
         );
