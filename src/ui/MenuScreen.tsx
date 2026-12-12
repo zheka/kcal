@@ -1,3 +1,4 @@
+import { FORMAT_VERSION } from '../data/store';
 import { checkForUpdate, installUpdate, updateState, type UpdateState } from '../pwa';
 import { DRIVE_DOT_LABEL, DriveDot, useDriveNeedsResume } from './DriveBackup';
 import { paths, replaceRoute } from './router';
@@ -44,7 +45,10 @@ const STATUS: Record<UpdateState, string> = {
   failed: 'Could not check for updates. Tap to try again',
 };
 
-/** The app's version and build; a tap checks for an update, or installs one that is ready. */
+/**
+ * The format of the app's data and its build; a tap checks for an update, or installs one that
+ * is ready.
+ */
 function AppVersion() {
   const state = updateState.value;
   const busy = state === 'checking' || state === 'installing' || state === 'unavailable';
@@ -56,7 +60,9 @@ function AppVersion() {
       onClick={() => void (state === 'available' ? installUpdate() : checkForUpdate())}
     >
       <span class="menu-item-title">App version</span>
-      <span class="menu-item-detail">{__APP_VERSION__}</span>
+      <span class="menu-item-detail">
+        {FORMAT_VERSION} · {__APP_VERSION__}
+      </span>
       <span class="menu-item-status" aria-live="polite">
         {STATUS[state]}
       </span>

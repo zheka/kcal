@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FORMAT_VERSION } from '../data/store';
 import { checkForUpdate, installUpdate, updateState } from '../pwa';
 import { MenuScreen } from './MenuScreen';
 
@@ -22,8 +23,8 @@ afterEach(() => {
 });
 
 describe('App version', () => {
-  it('shows the build', () => {
-    expect(versionItem().textContent).toContain(__APP_VERSION__);
+  it('shows the build and the data format', () => {
+    expect(versionItem().textContent).toContain(`${FORMAT_VERSION} · ${__APP_VERSION__}`);
   });
 
   it('comes last, after where to go', () => {
