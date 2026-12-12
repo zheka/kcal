@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { merge } from './merge';
-import { egg, ing, meal, snapshot, unit, water } from './testData';
+import { AT, egg, ing, meal, snapshot, unit, water } from './testData';
 import type { Food, Snapshot } from './types';
 
 const theirsWith = (patch: Partial<Snapshot>): Snapshot => ({ ...snapshot(), ...patch });
@@ -85,7 +85,7 @@ describe('merge', () => {
   });
 
   it('a list without ids is one field: ingredients, barcodes', () => {
-    const old = meal('m:1', 1, [ing(water, 100)]);
+    const old = meal('m:1', AT, [ing(water, 100)]);
     const merged = merge(
       { meals: [old] },
       { meals: [{ ...old, ingredients: [ing(water, 200)] }] },
@@ -105,14 +105,14 @@ describe('merge', () => {
     const merged = merge(
       { foods: [egg] },
       { foods: [{ ...egg, name: 'mine' }] },
-      theirsWith({ foods: [...others, { ...egg, deleted_at: 5 }] }),
+      theirsWith({ foods: [...others, { ...egg, deleted_at: AT }] }),
     );
-    expect(merged.foods).toEqual([{ ...egg, name: 'mine', deleted_at: 5 }]);
+    expect(merged.foods).toEqual([{ ...egg, name: 'mine', deleted_at: AT }]);
   });
 
   it('keeps mine for an entity that the snapshot does not have: added, or gone', () => {
-    const added = meal('m:new', 1, [ing(egg, 1)]);
-    const gone = meal('m:gone', 2, []);
+    const added = meal('m:new', AT, [ing(egg, 1)]);
+    const gone = meal('m:gone', AT, []);
     const merged = merge({ meals: [gone] }, { meals: [added, gone] }, theirsWith({ meals: [] }));
     expect(merged.meals).toEqual([added, gone]);
   });

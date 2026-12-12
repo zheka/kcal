@@ -16,8 +16,9 @@ import {
   whatsNew,
   type MealDraft,
 } from './mealDraft';
-import { bread, egg, food, ing, meal, snapshot, unit, water } from './testData';
+import { AT, bread, egg, food, ing, meal, snapshot, unit, water } from './testData';
 import type { Food } from './types';
+import { toTime } from './time';
 
 // Tests run in Europe/Berlin (UTC+1 in November).
 const NOW = new Date('2026-11-17T18:45:12.345Z');
@@ -42,7 +43,7 @@ describe('the meal draft', () => {
         meals: [
           {
             id: 'm:new',
-            consumed_at: Date.parse('2026-11-17T18:45:12.345Z'),
+            consumed_at: toTime(new Date('2026-11-17T18:45:12.345Z')),
             ingredients: [ing(water, 250)],
           },
         ],
@@ -51,14 +52,14 @@ describe('the meal draft', () => {
   });
 
   it('keeps the seconds of a stored meal, and names it as old', () => {
-    const m = meal('m:1', Date.parse('2026-11-17T07:30:41.512Z'), [ing(egg, 2, 'u:egg:L')]);
+    const m = meal('m:1', toTime(new Date('2026-11-17T07:30:41.512Z')), [ing(egg, 2, 'u:egg:L')]);
     const d = { ...mealDraft(m), minute: '2026-11-17T09:00' };
     expect(d.rows.map((r) => [r.food_id, r.unit_key, r.amountText])).toEqual([
       ['f:egg', 'u:egg:L', '2'],
     ]);
     const save = readMeal(d, NOW).save!;
     expect(save.old).toEqual({ meals: [m] });
-    expect(save.next.meals![0]!.consumed_at).toBe(Date.parse('2026-11-17T08:00:41.512Z'));
+    expect(save.next.meals![0]!.consumed_at).toBe(toTime(new Date('2026-11-17T08:00:41.512Z')));
   });
 
   it('gives errors for a bad amount, a bad time and no food', () => {
@@ -139,17 +140,17 @@ describe('the meal draft', () => {
   });
 
   it('deletes a stored meal only', () => {
-    const m = meal('m:1', 1, [ing(water, 1)]);
-    expect(deleteMeal(mealDraft(m), 5)).toEqual({
+    const m = meal('m:1', AT, [ing(water, 1)]);
+    expect(deleteMeal(mealDraft(m), AT)).toEqual({
       old: { meals: [m] },
-      next: { meals: [{ ...m, deleted_at: 5 }] },
+      next: { meals: [{ ...m, deleted_at: AT }] },
     });
-    expect(deleteMeal(draft(), 5)).toBeUndefined();
+    expect(deleteMeal(draft(), AT)).toBeUndefined();
   });
 
   it('after a merge: the merged meal and foods, the snapshot as old', () => {
-    const m = meal('m:1', Date.parse('2026-11-17T07:30:00.000Z'), [ing(water, 1)]);
-    const theirs = { ...m, consumed_at: Date.parse('2026-11-17T06:00:00.000Z') };
+    const m = meal('m:1', toTime(new Date('2026-11-17T07:30:00.000Z')), [ing(water, 1)]);
+    const theirs = { ...m, consumed_at: toTime(new Date('2026-11-17T06:00:00.000Z')) };
     const merged = { ...theirs, ingredients: [ing(egg, 1, cup.id)] };
     const d = handBack(mealDraft(m), egg.id, eggWithCup, egg);
     const after = mergedDraft(

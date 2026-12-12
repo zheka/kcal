@@ -176,8 +176,8 @@ describe('damaged: the actions', () => {
     await waitFor(() => expect(downloadText).toHaveBeenCalledOnce());
     const [name, text] = vi.mocked(downloadText).mock.calls[0]!;
     expect(name).toMatch(/^kcal-rescue-\d{4}-\d{2}-\d{2}\.json$/);
-    const exportedAt = (JSON.parse(text) as { exported_at: number }).exported_at;
-    expect(text).toBe(rescueJson(rescue, exportedAt));
+    const exportedAt = (JSON.parse(text) as { exported_at: string }).exported_at;
+    expect(text).toBe(rescueJson(rescue, new Date(exportedAt)));
     expect(reload).not.toHaveBeenCalled();
   });
 
@@ -193,7 +193,7 @@ describe('damaged: the actions', () => {
     const importAll = vi.fn(() => Promise.resolve(OK));
     showDamaged(storeWith({ importAll }));
     const s = snapshot();
-    const file = backupJson(s, 1);
+    const file = backupJson(s, new Date());
     await chooseFile(file);
     await waitFor(() => expect(reload).toHaveBeenCalledOnce());
     expect(importAll).toHaveBeenCalledWith(value(readBackup(file)));

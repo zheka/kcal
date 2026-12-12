@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bread, egg, food, ing, meal, snapshot, unit, water } from './testData';
+import { AT, bread, egg, food, ing, meal, snapshot, unit, water } from './testData';
 import type { Food } from './types';
 import {
   checkEntities,
@@ -37,7 +37,7 @@ describe('checkEntities', () => {
 
   it('refuses a food or meal id twice', () => {
     expect(checkEntities({ foods: [egg, egg] })).toEqual(['foods[f:egg]: is there twice']);
-    const m = meal('m:1', 1, []);
+    const m = meal('m:1', AT, []);
     expect(checkEntities({ meals: [m, m] })).toEqual(['meals[m:1]: is there twice']);
   });
 
@@ -62,8 +62,13 @@ describe('checkFood', () => {
   it('accepts valid foods: no units, no barcodes, empty names, deleted', () => {
     expect(checkFood(water)).toEqual([]);
     expect(checkFood(egg)).toEqual([]);
-    expect(checkFood({ ...food('', { kcal: 0 }), deleted_at: 1795895103207 })).toEqual([]);
-    expect(checkFood({ ...egg, units: [{ ...unit('egg', '', 50), deleted_at: 0 }] })).toEqual([]);
+    expect(checkFood({ ...food('', { kcal: 0 }), deleted_at: AT })).toEqual([]);
+    expect(
+      checkFood({
+        ...egg,
+        units: [{ ...unit('egg', '', 50), deleted_at: '0000-01-01T00:00:00.000-12:00' }],
+      }),
+    ).toEqual([]);
   });
 
   it('refuses unknown and missing fields', () => {
@@ -134,13 +139,13 @@ describe('checkFood', () => {
     expect(foodAfter((f) => (f.units[0]!.amount_in_base = 0.001))).toEqual([]);
   });
 
-  it('needs times to be safe integers', () => {
-    for (const bad of [1.5, NaN, 2 ** 53, '1795895103207']) {
+  it('needs times as ISO 8601 strings with an offset', () => {
+    for (const bad of [1795895103207, '2026-11-28T17:25:03.207Z', '2026-11-28T17:25+01:00', '']) {
       expect(foodAfter((f) => (f.deleted_at = bad))).toEqual([
-        'foods[f:bread]: deleted_at must be a time (an integer of milliseconds)',
+        'foods[f:bread]: deleted_at must be a time (YYYY-MM-DDTHH:mm:ss.sss±HH:MM)',
       ]);
       expect(foodAfter((f) => (f.units[0]!.deleted_at = bad))).toEqual([
-        'foods[f:bread].units[0]: deleted_at must be a time (an integer of milliseconds)',
+        'foods[f:bread].units[0]: deleted_at must be a time (YYYY-MM-DDTHH:mm:ss.sss±HH:MM)',
       ]);
     }
   });
@@ -162,19 +167,21 @@ describe('checkMeal', () => {
 
   it('accepts a meal, a meal with no ingredients, and a deleted meal', () => {
     expect(checkMeal(m())).toEqual([]);
-    expect(checkMeal(meal('m:3', 0, []))).toEqual([]);
-    expect(checkMeal({ ...meal('m:3', -5, []), deleted_at: 7 })).toEqual([]);
+    expect(checkMeal(meal('m:3', '2026-11-28T08:00:00.000+14:00', []))).toEqual([]);
+    expect(
+      checkMeal({ ...meal('m:3', '2026-11-28T08:00:00.000-05:00', []), deleted_at: AT }),
+    ).toEqual([]);
   });
 
   it('checks its fields and its times', () => {
     const x = m();
-    x.consumed_at = 1.5;
+    x.consumed_at = 1795895103207;
     x.extra = true;
     delete x.id;
     expect(checkMeal(x)).toEqual([
       'meal: unknown field "extra"',
       'meal: missing id',
-      'meal: consumed_at must be a time (an integer of milliseconds)',
+      'meal: consumed_at must be a time (YYYY-MM-DDTHH:mm:ss.sss±HH:MM)',
     ]);
     expect(checkMeal({ ...m(), ingredients: null })).toEqual(['meal.ingredients: must be a list']);
   });
@@ -267,7 +274,7 @@ describe('checkUnitsKept', () => {
       ...egg,
       units: [
         unit('egg', 'M', 50),
-        { ...egg.units[0]!, name: 'XL', amount_in_base: 70, deleted_at: 1 },
+        { ...egg.units[0]!, name: 'XL', amount_in_base: 70, deleted_at: AT },
       ],
     };
     expect(checkUnitsKept(egg, next)).toEqual([]);
@@ -300,7 +307,7 @@ describe('checkParents', () => {
   });
 
   it('gives each ingredient whose food does not have its unit', () => {
-    const meals = [meal('m:9', 0, [ing(egg, 1, 'u:bread:slice'), ing(egg, 1, 'u:egg:L')])];
+    const meals = [meal('m:9', AT, [ing(egg, 1, 'u:bread:slice'), ing(egg, 1, 'u:egg:L')])];
     const preferences = { quick_buttons: [{ label: 'x', ingredient: ing(water, 1, 'u:glass') }] };
     expect(checkParents({ meals, preferences }, lookup([egg, water]))).toEqual({
       missing: [],
@@ -312,8 +319,8 @@ describe('checkParents', () => {
   });
 
   it('resolves a deleted food and a deleted unit', () => {
-    const gone: Food = { ...egg, deleted_at: 5, units: [{ ...egg.units[0]!, deleted_at: 5 }] };
-    const meals = [meal('m:9', 0, [ing(gone, 1, 'u:egg:L')])];
+    const gone: Food = { ...egg, deleted_at: AT, units: [{ ...egg.units[0]!, deleted_at: AT }] };
+    const meals = [meal('m:9', AT, [ing(gone, 1, 'u:egg:L')])];
     expect(checkParents({ meals }, lookup([gone]))).toEqual({ missing: [], problems: [] });
   });
 });

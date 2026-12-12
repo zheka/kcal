@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { consumedAtFor, defaultMealMinute } from './meals';
-import { meal } from './testData';
+import { AT, meal } from './testData';
+import { toTime } from './time';
 
 // Europe/Berlin: UTC+1 in November.
 const now = new Date('2026-11-17T18:45:12.345Z'); // 19:45 local
 
 describe('default meal time', () => {
   const meals = [
-    meal('a', Date.parse('2026-11-16T12:10:00.000Z'), []),
-    meal('b', Date.parse('2026-11-16T07:30:00.000Z'), []),
-    { ...meal('c', Date.parse('2026-11-16T14:10:00.000Z'), []), deleted_at: 1 },
+    meal('a', toTime(new Date('2026-11-16T12:10:00.000Z')), []),
+    meal('b', toTime(new Date('2026-11-16T07:30:00.000Z')), []),
+    { ...meal('c', toTime(new Date('2026-11-16T14:10:00.000Z')), []), deleted_at: AT },
   ];
 
   it('is now on today', () => {
@@ -25,17 +26,17 @@ describe('default meal time', () => {
 describe('consumed_at', () => {
   it('of a new meal takes the seconds of now', () => {
     expect(consumedAtFor('2026-11-17T19:45', undefined, now)).toBe(
-      Date.parse('2026-11-17T18:45:12.345Z'),
+      toTime(new Date('2026-11-17T18:45:12.345Z')),
     );
     expect(consumedAtFor('2026-11-16T08:00', undefined, now)).toBe(
-      Date.parse('2026-11-16T07:00:12.345Z'),
+      toTime(new Date('2026-11-16T07:00:12.345Z')),
     );
   });
 
   it('of an edited meal keeps its own seconds', () => {
-    const edited = meal('e', Date.parse('2026-11-17T07:30:41.512Z'), []);
+    const edited = meal('e', toTime(new Date('2026-11-17T07:30:41.512Z')), []);
     expect(consumedAtFor('2026-11-17T09:00', edited, now)).toBe(
-      Date.parse('2026-11-17T08:00:41.512Z'),
+      toTime(new Date('2026-11-17T08:00:41.512Z')),
     );
   });
 });

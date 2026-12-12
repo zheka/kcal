@@ -1,6 +1,6 @@
 /**
- * The stored data of kcal 0.3: the records of docs/storage.md (The data), field for field.
- * Times are integer Unix timestamps in milliseconds. A record has only these fields; an
+ * The stored data of kcal 0.4: the records of docs/storage.md (The data), field for field.
+ * Times are ISO 8601 strings with an offset (`Time`). A record has only these fields; an
  * optional field that is `undefined` is not given.
  */
 
@@ -41,13 +41,19 @@ export interface NutritionLabel {
   per_100: Nutrients;
 }
 
+/**
+ * A stored time: an ISO 8601 string with milliseconds and an offset,
+ * `YYYY-MM-DDTHH:mm:ss.sss±HH:MM` (docs/storage.md, The data; src/core/time.ts).
+ */
+export type Time = string;
+
 export interface FoodUnit {
   id: string;
   /** "": no word ("1 cannoli"). */
   name: string;
   /** The size of one of it in the food's base; more than 0. */
   amount_in_base: number;
-  deleted_at?: number;
+  deleted_at?: Time;
 }
 
 export interface Food {
@@ -57,7 +63,7 @@ export interface Food {
   label: NutritionLabel;
   /** Named units, in their order (the order is data). A unit stays: never removed. */
   units: FoodUnit[];
-  deleted_at?: number;
+  deleted_at?: Time;
 }
 
 export interface Ingredient {
@@ -70,9 +76,9 @@ export interface Ingredient {
 
 export interface Meal {
   id: string;
-  consumed_at: number;
+  consumed_at: Time;
   ingredients: Ingredient[];
-  deleted_at?: number;
+  deleted_at?: Time;
 }
 
 /** One record, for every day. Both `{}`: no goals. */
@@ -104,7 +110,7 @@ export interface Library {
   preferences: Preferences;
 }
 
-/** The library and the meals of a range, in `consumed_at` order, then id. */
+/** The library and the meals of a range, in `consumed_at` order (as strings), then id. */
 export interface Snapshot extends Library {
   meals: Meal[];
 }

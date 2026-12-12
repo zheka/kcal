@@ -1,12 +1,13 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bread, egg, food, ing, meal, prefs, water } from '../core/testData';
+import { AT, bread, egg, food, ing, meal, prefs, water } from '../core/testData';
 import type { Meal, Snapshot } from '../core/types';
 import { lookUpBarcode, type LookupResult } from '../data/openFoodFacts';
 import type { Store } from '../data/store';
 import { clearDrafts } from './drafts';
 import { navigate, paths, route, today } from './router';
 import { startApp, storedData } from './testApp';
+import { toTime } from '../core/time';
 
 // The camera and Open Food Facts are replaced: scanning "reads" `code` at once.
 let code = '';
@@ -34,7 +35,7 @@ const skyr: LookupResult = {
 
 // Tests run in Europe/Berlin (UTC+1 in November). "Now" is 19:45:12.345 local on Nov 17.
 const NOW = '2026-11-17T18:45:12.345Z';
-const at = (utc: string) => Date.parse(utc);
+const at = (utc: string) => toTime(new Date(utc));
 const breakfast = meal('m:breakfast', at('2026-11-17T07:30:41.512Z'), [
   ing(egg, 2, 'u:egg:L'),
   ing(bread, 1, 'u:bread:slice'),
@@ -172,7 +173,7 @@ describe('a stored meal', () => {
   });
 
   it('says that a meal is gone: not stored, or deleted', async () => {
-    await startApp(data([{ ...breakfast, deleted_at: 1 }]), '/meal/m%3Abreakfast');
+    await startApp(data([{ ...breakfast, deleted_at: AT }]), '/meal/m%3Abreakfast');
     expect(await screen.findByText('This meal is gone.')).toBeTruthy();
     cleanup();
     await startApp(data(), '/meal/m%3Anope/again');
@@ -360,7 +361,7 @@ describe('a scan in the meal', () => {
   });
 
   it('with only a deleted food: a choice, then the chosen food goes in', async () => {
-    const gone = { ...food('old skyr', { kcal: 60 }, { barcodes: ['111'] }), deleted_at: 1 };
+    const gone = { ...food('old skyr', { kcal: 60 }, { barcodes: ['111'] }), deleted_at: AT };
     code = '111';
     await compose('/new-meal', { ...data(), foods: [water, egg, bread, gone] });
     click('Scan barcode');

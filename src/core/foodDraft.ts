@@ -3,7 +3,7 @@ import { alcoholGrams, alcoholVol, checkValues } from './checks';
 import { roundStored } from './decimal';
 import { formatNumber, parseNumber } from './format';
 import { cleanText, nameKey } from './text';
-import type { Food, FoodUnit, Nutrients } from './types';
+import type { Food, FoodUnit, Nutrients, Time } from './types';
 
 /**
  * The food form's draft (docs/ui-0.3.md, The food form): the food as typed, kept in memory
@@ -15,7 +15,7 @@ export interface UnitDraft {
   id: string;
   name: string;
   sizeText: string;
-  deleted_at?: number;
+  deleted_at?: Time;
 }
 
 export interface FoodDraft {
@@ -31,7 +31,7 @@ export interface FoodDraft {
   /** In their order, live and deleted. */
   units: UnitDraft[];
   barcodes: string[];
-  deleted_at?: number;
+  deleted_at?: Time;
   /** A barcode that a search scanned: the form scans it in when it opens. */
   scan?: string;
   /** The path of the meal that this food is for: Done hands it back to that meal's draft. */
@@ -140,7 +140,7 @@ export function attachBarcode(draft: FoodDraft, code: string): FoodDraft {
 }
 
 /** × on a unit: a stored unit gets `deleted_at` (`now`); a unit that this draft added goes. */
-export function removeUnit(draft: FoodDraft, id: string, now: number): FoodDraft {
+export function removeUnit(draft: FoodDraft, id: string, now: Time): FoodDraft {
   const stored = draft.old?.units.some((u) => u.id === id) ?? false;
   const units = stored
     ? draft.units.map((u) => (u.id === id ? { ...u, deleted_at: now } : u))

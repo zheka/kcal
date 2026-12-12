@@ -28,7 +28,7 @@ describe('Backup', () => {
     fireEvent.change(input);
   }
 
-  const fileOf = (data: Snapshot) => backupJson(data, Date.now());
+  const fileOf = (data: Snapshot) => backupJson(data, new Date());
 
   it('comes first, and says what is saved and in which format', async () => {
     await startApp(snapshot(), '/settings');

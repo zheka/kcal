@@ -11,7 +11,7 @@ import {
   type Totals,
 } from '../core/nutrition';
 import { charCount } from '../core/text';
-import { addDays, localMinuteOf, startOfDate } from '../core/time';
+import { addDays, localMinuteOf } from '../core/time';
 import type { Goals, QuickButton } from '../core/types';
 import { isAppFailure } from './shell';
 import { DayChart } from './DayChart';
@@ -75,8 +75,8 @@ export function DayNav({ date }: { date: string }) {
 }
 
 /** The meals of one day: from its start to the start of the next day. */
-export function dayQuery(date: string): { since: number; until: number } {
-  return { since: startOfDate(date), until: startOfDate(addDays(date, 1)) };
+export function dayQuery(date: string): { from: string; to: string } {
+  return { from: date, to: addDays(date, 1) };
 }
 
 /** The day: its chart against the goals, its meals newest first, and the quick buttons. */

@@ -9,7 +9,7 @@ import {
   removeUnit,
   type FoodDraft,
 } from './foodDraft';
-import { bread, egg, food, unit, water } from './testData';
+import { AT, bread, egg, food, unit, water } from './testData';
 
 const values = (draft: FoodDraft, typed: Partial<FoodDraft['values']>): FoodDraft => ({
   ...draft,
@@ -20,9 +20,9 @@ describe('the draft of a food', () => {
   it('reads back the stored food unchanged', () => {
     const jam = {
       ...food('jam', { kcal: 250, fiber_g: 0 }, { units: [unit('jam', 'tsp', 7)] }),
-      units: [unit('jam', 'tsp', 7), { ...unit('jam', 'jar', 400.0001), deleted_at: 5 }],
+      units: [unit('jam', 'tsp', 7), { ...unit('jam', 'jar', 400.0001), deleted_at: AT }],
     };
-    for (const f of [water, egg, bread, jam, { ...egg, deleted_at: 9 }]) {
+    for (const f of [water, egg, bread, jam, { ...egg, deleted_at: AT }]) {
       expect(readDraft(foodDraft(f), [])).toEqual({
         food: f,
         errors: new Map(),
@@ -60,7 +60,7 @@ describe('the draft of a food', () => {
 
   it('warns about an empty name or one that another live food has; saves all the same', () => {
     const live = { ...food('skyr', { kcal: 1 }), id: 'f:old' };
-    const gone = { ...live, deleted_at: 1 };
+    const gone = { ...live, deleted_at: AT };
     const draft = values(newFoodDraft('f:new', { name: ' Skyr ' }), { kcal: '63' });
     expect(readDraft(draft, [gone]).warnings).toEqual(new Map());
     const check = readDraft(draft, [live]);
@@ -128,15 +128,15 @@ describe('units in the draft', () => {
 
   it('× deletes a stored unit, and removes one that the draft added', () => {
     const draft = added(foodDraft(egg), 'M', '50');
-    const once = removeUnit(draft, 'u:egg:L', 7);
+    const once = removeUnit(draft, 'u:egg:L', AT);
     expect(once.units).toEqual([
-      { id: 'u:egg:L', name: 'L', sizeText: '60', deleted_at: 7 },
+      { id: 'u:egg:L', name: 'L', sizeText: '60', deleted_at: AT },
       { id: 'u:M', name: 'M', sizeText: '50' },
     ]);
-    expect(removeUnit(once, 'u:M', 8).units).toEqual(once.units.slice(0, 1));
+    expect(removeUnit(once, 'u:M', AT).units).toEqual(once.units.slice(0, 1));
     expect(readDraft(values(once, { kcal: '1' }), []).food!.units[0]).toEqual({
       ...unit('egg', 'L', 60),
-      deleted_at: 7,
+      deleted_at: AT,
     });
   });
 });

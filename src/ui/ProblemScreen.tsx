@@ -92,7 +92,7 @@ function Damaged({ store, reload }: { store: Store; reload: () => void }) {
       const result = await store.exportRescue();
       if (!result.ok) return `Could not download the data: ${failureMessage(result)}`;
       const now = new Date();
-      downloadText(`kcal-rescue-${localDate(now)}.json`, rescueJson(result.value, now.getTime()));
+      downloadText(`kcal-rescue-${localDate(now)}.json`, rescueJson(result.value, now));
       return undefined;
     });
 

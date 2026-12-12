@@ -108,7 +108,7 @@ test.describe('Drive backup', () => {
     await expectTappable(page, ['Stop the Drive backup']);
     await shot(page, 'drive-working');
     expect(uploads).toHaveLength(1);
-    expect(uploads[0]).toContain('"version": "kcal 0.3.3"');
+    expect(uploads[0]).toContain('"version": "kcal 0.4.0"');
   });
 
   test('stopped: Resume and Reset', async ({ seeded: page }) => {

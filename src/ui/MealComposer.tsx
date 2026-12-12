@@ -17,7 +17,7 @@ import {
 } from '../core/mealDraft';
 import { defaultMealMinute } from '../core/meals';
 import { dayTotals, ingredientsTotals, mealDate } from '../core/nutrition';
-import { addDays, isValidLocalMinute, startOfDate } from '../core/time';
+import { addDays, isValidLocalMinute, toTime } from '../core/time';
 import type { Meal, Snapshot } from '../core/types';
 import type { MealQuery } from '../data/store';
 import { ConfirmButton } from './ConfirmButton';
@@ -55,12 +55,13 @@ export function MealScreen({ path, route }: { path: string; route: MealRoute }) 
   /** The day of the meal as the draft has it, once the composer shows it. */
   const [day, setDay] = useState<string>();
   const query = useMemo((): MealQuery => {
-    const since = Math.min(
-      startOfDate(addDays(today.value, -RECENT_DAYS)),
-      startOfDate(startDay),
-      day === undefined ? Infinity : startOfDate(day),
-    );
-    return id === undefined ? { since } : { since, ids: [id] };
+    const days = [
+      addDays(today.value, -RECENT_DAYS),
+      startDay,
+      ...(day === undefined ? [] : [day]),
+    ];
+    const from = days.toSorted()[0]!;
+    return id === undefined ? { from } : { from, ids: [id] };
   }, [id, startDay, day]);
   const { snapshot, failure, reload } = useSnapshot(query);
   if (failure && !isAppFailure(failure)) return <ReadFailed failure={failure} reload={reload} />;
@@ -256,7 +257,7 @@ function MealComposer({
               label="Delete"
               confirmLabel="Tap again to delete"
               onConfirm={() => {
-                const del = deleteMeal(draft, Date.now());
+                const del = deleteMeal(draft, toTime(new Date()));
                 if (del) save(del.old, del.next);
               }}
             />

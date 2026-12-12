@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory, forceCloseDatabase } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bread, egg, food, ing, meal, prefs, snapshot, unit, water } from '../core/testData';
+import { AT, bread, egg, food, ing, meal, prefs, snapshot, unit, water } from '../core/testData';
 import type { Food, Snapshot } from '../core/types';
 import { createStore, freshData, type Result, type StoreOptions } from './store';
 
@@ -104,12 +104,33 @@ async function withData(options: StoreOptions = {}) {
   return store;
 }
 
-/** Makes the database at 3000 (0.3.0), as a 0.3.0 app would, with the data of `snapshot()`. */
-async function databaseOf030(): Promise<void> {
-  const store = await withData({ version: '0.3.0' });
-  for (const db of connections) db.close();
-  void store;
+type RawData = { foods: unknown[]; meals: unknown[]; goals: unknown; preferences: unknown };
+
+/** The data of `snapshot()` as 0.3 has it: times in Unix milliseconds. */
+function snapshot03(): RawData {
+  const s = snapshot();
+  return { ...s, meals: s.meals.map((m) => ({ ...m, consumed_at: Date.parse(m.consumed_at) })) };
 }
+
+/** Makes `kcal` at a version, as an app of it would, with `data` as it is (not checked). */
+function databaseAt(version: number, data: RawData): Promise<void> {
+  return rawDb(version, (db, tx) => {
+    db.createObjectStore('foods', { keyPath: 'id' }).createIndex('barcodes', 'barcodes', {
+      multiEntry: true,
+    });
+    db.createObjectStore('meals', { keyPath: 'id' }).createIndex('consumed_at', 'consumed_at');
+    db.createObjectStore('goals');
+    db.createObjectStore('preferences');
+    for (const f of data.foods) tx.objectStore('foods').put(f);
+    for (const m of data.meals) tx.objectStore('meals').put(m);
+    tx.objectStore('goals').put(data.goals, 'record');
+    tx.objectStore('preferences').put(data.preferences, 'record');
+  });
+}
+
+/** A 0.3.0 database (3000) whose upgrade fails: a time that does not convert. */
+const databaseThatFails = () =>
+  databaseAt(3000, { ...snapshot03(), meals: [{ id: 'm:1', consumed_at: 1.5, ingredients: [] }] });
 
 describe('open', () => {
   it('makes a new database with fresh data', async () => {
@@ -129,7 +150,7 @@ describe('open', () => {
       { label: '🍽️' },
     ]);
     expect(s.meals).toEqual([]);
-    expect((await rawRead('foods')).version).toBe(3003);
+    expect((await rawRead('foods')).version).toBe(4000);
   });
 
   it("opens 0.2's database (only secrets) as new, and keeps secrets as they are", async () => {
@@ -138,13 +159,13 @@ describe('open', () => {
     const store = windowAt();
     expect(value(await store.read({})).foods.map((f) => f.name)).toEqual(['water']);
     const secrets = await rawRead('secrets');
-    expect(secrets).toEqual({ version: 3003, records: ['key-123'], keys: ['gemini'] });
+    expect(secrets).toEqual({ version: 4000, records: ['key-123'], keys: ['gemini'] });
   });
 
   it('upgrades a compatible older database: adds what the schema needs, changes no record', async () => {
-    // A 0.3.0 database without the meals index.
+    // A 0.4.0 database without the meals index, opened by a 0.4.1 app.
     const s = snapshot();
-    await rawDb(3000, (db, tx) => {
+    await rawDb(4000, (db, tx) => {
       db.createObjectStore('foods', { keyPath: 'id' }).createIndex('barcodes', 'barcodes', {
         multiEntry: true,
       });
@@ -156,24 +177,94 @@ describe('open', () => {
       tx.objectStore('goals').put(s.goals, 'record');
       tx.objectStore('preferences').put(s.preferences, 'record');
     });
-    const store = windowAt({ version: '0.3.3' });
-    expect(value(await store.read({ since: 1795899000000 })).meals).toEqual([s.meals[1]]);
+    const store = windowAt({ version: '0.4.1' });
+    expect(value(await store.read({ from: '2026-11-28', to: '2026-11-29' })).meals).toEqual(
+      s.meals,
+    );
+    expect(value(await store.read({ from: '2026-11-29' })).meals).toEqual([]);
     expect(value(await store.read({}))).toEqual({ ...s, foods: byId(s.foods) });
-    expect((await rawRead('meals')).version).toBe(3003);
+    expect((await rawRead('meals')).version).toBe(4001);
   });
 
-  it('stops at an older database that is not compatible: damaged, and the database stays', async () => {
-    await databaseOf030();
-    const store = windowAt({ version: '0.4.0' });
+  it('converts a 0.3 database: times in the zone of their moment, then the database is 0.4.0', async () => {
+    const old = snapshot03();
+    const deletedMeal = {
+      id: 'm:s',
+      consumed_at: Date.parse('2026-07-10T07:00:00.000Z'),
+      ingredients: [],
+      deleted_at: Date.parse('2026-07-11T07:00:00.000Z'),
+    };
+    const deletedFood = {
+      ...egg,
+      deleted_at: Date.parse('2026-01-10T07:00:00.000Z'),
+      units: [{ ...egg.units[0]!, deleted_at: Date.parse('2026-01-10T07:00:00.000Z') }],
+    };
+    await databaseAt(3003, {
+      ...old,
+      foods: [water, deletedFood, bread],
+      meals: [...old.meals, deletedMeal],
+    });
+    const store = windowAt();
+    const s = value(await store.read({}));
+    expect(s.meals).toEqual([
+      {
+        ...deletedMeal,
+        consumed_at: '2026-07-10T09:00:00.000+02:00',
+        deleted_at: '2026-07-11T09:00:00.000+02:00',
+      },
+      ...snapshot().meals,
+    ]);
+    expect(s.foods.find((f) => f.id === egg.id)).toEqual({
+      ...egg,
+      deleted_at: '2026-01-10T08:00:00.000+01:00',
+      units: [{ ...egg.units[0]!, deleted_at: '2026-01-10T08:00:00.000+01:00' }],
+    });
+    expect(s.goals).toEqual(old.goals);
+    expect(s.preferences).toEqual(old.preferences);
+    // The index is by the new strings: a day's range finds the meals.
+    expect(value(await store.read({ from: '2026-11-28', to: '2026-11-29' })).meals).toEqual(
+      snapshot().meals,
+    );
+    expect((await rawRead('meals')).version).toBe(4000);
+  });
+
+  it('stops at an older database whose time does not convert: damaged, and the database stays', async () => {
+    await databaseThatFails();
+    const store = windowAt();
     expect(await store.read({})).toEqual({ ok: false, reason: 'damaged' });
     expect(await store.apply({}, { foods: [egg] })).toEqual({ ok: false, reason: 'damaged' });
-    const foods = await rawRead('foods');
-    expect(foods.version).toBe(3000);
-    expect(foods.records).toEqual(byId(snapshot().foods));
+    const meals = await rawRead('meals');
+    expect(meals.version).toBe(3000);
+    expect(meals.records).toEqual([{ id: 'm:1', consumed_at: 1.5, ingredients: [] }]);
+  });
+
+  it('stops at an older database that converts but fails the check: nothing is written', async () => {
+    const old = snapshot03();
+    await databaseAt(3003, { ...old, foods: [water, egg] }); // m:1 uses bread
+    const store = windowAt();
+    expect(await store.read({})).toEqual({ ok: false, reason: 'damaged' });
+    const meals = await rawRead('meals');
+    expect(meals.version).toBe(3003);
+    expect(meals.records).toEqual(old.meals);
+    expect(value(await store.exportRescue()).problems).toEqual([
+      'the format kcal 0.3.3 is older, and this app (kcal 0.4.0) did not convert it',
+      'food f:bread: used, but not in the data',
+    ]);
+  });
+
+  it('stops at an older database with no converter', async () => {
+    await databaseAt(2000, { ...snapshot03(), meals: [] });
+    const store = windowAt();
+    expect(await store.read({})).toEqual({ ok: false, reason: 'damaged' });
+    expect((await rawRead('foods')).version).toBe(2000);
+    expect(value(await store.exportRescue()).problems).toEqual([
+      'the format kcal 0.2.0 is older, and this app (kcal 0.4.0) did not convert it',
+      'this app has no converter for it',
+    ]);
   });
 
   it('gives newer for a newer database, on each call', async () => {
-    await withData({ version: '0.3.4' });
+    await withData({ version: '0.4.1' });
     for (const db of connections) db.close();
     const store = windowAt();
     expect(await store.read({})).toEqual({ ok: false, reason: 'newer' });
@@ -217,7 +308,7 @@ describe('apply', () => {
   describe('2. the touched entities', () => {
     it('gives ok without a write when the change was written before', async () => {
       const store = await withData();
-      const next = { meals: [{ ...m1, consumed_at: 5 }] };
+      const next = { meals: [{ ...m1, consumed_at: AT }] };
       value(await store.apply({ meals: [m1] }, next));
       expect(await store.apply({ meals: [m1] }, next)).toEqual({ ok: true, value: undefined });
     });
@@ -231,7 +322,7 @@ describe('apply', () => {
         deleted_at: undefined,
       };
       expect(
-        await store.apply({ meals: [reordered as never] }, { meals: [{ ...m1, deleted_at: 9 }] }),
+        await store.apply({ meals: [reordered as never] }, { meals: [{ ...m1, deleted_at: AT }] }),
       ).toEqual({
         ok: true,
         value: undefined,
@@ -254,7 +345,7 @@ describe('apply', () => {
             { ...egg, name: 'egg 2' },
             { ...bread, name: 'bread 2' },
           ],
-          meals: [{ ...m1, consumed_at: 1 }],
+          meals: [{ ...m1, consumed_at: AT }],
           goals: { at_least: { kcal: 1 }, at_most: {} },
         },
       );
@@ -267,7 +358,7 @@ describe('apply', () => {
 
     it('gives conflict for an added entity that is stored', async () => {
       const store = await withData();
-      const result = await store.apply({}, { meals: [{ ...m1, consumed_at: 7 }] });
+      const result = await store.apply({}, { meals: [{ ...m1, consumed_at: AT }] });
       expect(result).toEqual({ ok: false, reason: 'conflict', conflicts: { meals: ['m:1'] } });
     });
 
@@ -294,7 +385,7 @@ describe('apply', () => {
       const ghost = food('ghost', { kcal: 1 });
       const result = await store.apply(
         {},
-        { meals: [meal('m:3', 1, [ing(ghost, 1), ing(egg, 1)])] },
+        { meals: [meal('m:3', AT, [ing(ghost, 1), ing(egg, 1)])] },
       );
       expect(result).toEqual({ ok: false, reason: 'conflict', conflicts: { foods: ['f:ghost'] } });
     });
@@ -302,7 +393,7 @@ describe('apply', () => {
     it('takes a parent from new: a new food and its meal in one change', async () => {
       const store = await withData();
       const jam = food('jam', { kcal: 250 }, { units: [unit('jam', 'spoon', 15)] });
-      const m3 = meal('m:3', 1, [ing(jam, 2, 'u:jam:spoon')]);
+      const m3 = meal('m:3', AT, [ing(jam, 2, 'u:jam:spoon')]);
       value(await store.apply({}, { foods: [jam], meals: [m3] }));
       expect(value(await store.read({})).meals[0]).toEqual(m3);
     });
@@ -311,7 +402,7 @@ describe('apply', () => {
       const store = await withData();
       const result = await store.apply(
         {},
-        { meals: [meal('m:3', 1, [ing(egg, 1, 'u:bread:slice')])] },
+        { meals: [meal('m:3', AT, [ing(egg, 1, 'u:bread:slice')])] },
       );
       expect(result).toEqual({
         ok: false,
@@ -345,9 +436,9 @@ describe('apply', () => {
 
     it('accepts a deleted food and a deleted unit as parents', async () => {
       const store = await withData();
-      const gone: Food = { ...egg, deleted_at: 3, units: [{ ...egg.units[0]!, deleted_at: 3 }] };
+      const gone: Food = { ...egg, deleted_at: AT, units: [{ ...egg.units[0]!, deleted_at: AT }] };
       value(await store.apply({ foods: [egg] }, { foods: [gone] }));
-      value(await store.apply({}, { meals: [meal('m:3', 1, [ing(egg, 1, 'u:egg:L')])] }));
+      value(await store.apply({}, { meals: [meal('m:3', AT, [ing(egg, 1, 'u:egg:L')])] }));
     });
   });
 
@@ -369,7 +460,7 @@ describe('apply', () => {
 
     it('keeps deleted records, and an undelete removes deleted_at', async () => {
       const store = await withData();
-      const deleted = { ...m1, deleted_at: 10 };
+      const deleted = { ...m1, deleted_at: AT };
       value(await store.apply({ meals: [m1] }, { meals: [deleted] }));
       expect(value(await store.read({})).meals[0]).toEqual(deleted);
       value(await store.apply({ meals: [deleted] }, { meals: [m1] }));
@@ -379,74 +470,97 @@ describe('apply', () => {
 });
 
 describe('read', () => {
-  // Meals at 10, 20, 20, 30; m:b and m:a at the same time, in id order.
+  // Meals on Nov 10, 20, 20, 30; m:b and m:a at the same time, in id order.
   async function withMeals() {
     const store = await withData();
-    const at = (id: string, t: number) => meal(id, t, [ing(water, 100)]);
+    const at = (id: string, t: string) => meal(id, t, [ing(water, 100)]);
     value(
       await store.importAll({
         ...snapshot(),
-        meals: [at('m:d', 30), at('m:b', 20), at('m:c', 10), at('m:a', 20)],
+        meals: [
+          at('m:d', '2026-11-30T08:00:00.000+01:00'),
+          at('m:b', '2026-11-20T08:00:00.000+01:00'),
+          at('m:c', '2026-11-10T08:00:00.000+01:00'),
+          at('m:a', '2026-11-20T08:00:00.000+01:00'),
+        ],
       }),
     );
     const ids = async (range: object) => value(await store.read(range)).meals.map((m) => m.id);
     return { store, ids };
   }
 
-  it('gives the meals of the range in consumed_at order, then id: since included, until not', async () => {
+  it('gives the meals of the range in consumed_at order, then id: from included, to not', async () => {
     const { ids } = await withMeals();
     expect(await ids({})).toEqual(['m:c', 'm:a', 'm:b', 'm:d']);
-    expect(await ids({ since: 20 })).toEqual(['m:a', 'm:b', 'm:d']);
-    expect(await ids({ until: 20 })).toEqual(['m:c']);
-    expect(await ids({ since: 10, until: 30 })).toEqual(['m:c', 'm:a', 'm:b']);
-    expect(await ids({ since: 20, until: 20 })).toEqual([]);
-    expect(await ids({ since: 30, until: 10 })).toEqual([]);
+    expect(await ids({ from: '2026-11-20' })).toEqual(['m:a', 'm:b', 'm:d']);
+    expect(await ids({ to: '2026-11-20' })).toEqual(['m:c']);
+    expect(await ids({ from: '2026-11-10', to: '2026-11-30' })).toEqual(['m:c', 'm:a', 'm:b']);
+    expect(await ids({ from: '2026-11-20', to: '2026-11-20' })).toEqual([]);
+    expect(await ids({ from: '2026-11-30', to: '2026-11-10' })).toEqual([]);
+  });
+
+  it("gives a day's meals by their local date, whatever their zone; in the order of their clocks", async () => {
+    const store = await withData();
+    const at = (id: string, t: string) => meal(id, t, [ing(water, 100)]);
+    value(
+      await store.importAll({
+        ...snapshot(),
+        meals: [
+          at('m:ny', '2026-11-20T23:30:00.000-05:00'), // Nov 21 in Berlin
+          at('m:tokyo', '2026-11-21T00:30:00.000+09:00'), // Nov 20 in Berlin
+          at('m:berlin', '2026-11-20T12:00:00.000+01:00'),
+        ],
+      }),
+    );
+    const day = value(await store.read({ from: '2026-11-20', to: '2026-11-21' }));
+    expect(day.meals.map((m) => m.id)).toEqual(['m:berlin', 'm:ny']);
   });
 
   it('adds the meals with the ids, on any day, each once, in the same order', async () => {
     const { ids } = await withMeals();
-    expect(await ids({ since: 20, until: 30, ids: ['m:d', 'm:c'] })).toEqual([
+    expect(await ids({ from: '2026-11-20', to: '2026-11-30', ids: ['m:d', 'm:c'] })).toEqual([
       'm:c',
       'm:a',
       'm:b',
       'm:d',
     ]);
     // In the range too, or named twice: once.
-    expect(await ids({ since: 20, ids: ['m:b', 'm:b'] })).toEqual(['m:a', 'm:b', 'm:d']);
+    expect(await ids({ from: '2026-11-20', ids: ['m:b', 'm:b'] })).toEqual(['m:a', 'm:b', 'm:d']);
     // Only by id: an empty range.
-    expect(await ids({ since: 0, until: 0, ids: ['m:b'] })).toEqual(['m:b']);
+    expect(await ids({ from: '2026-01-01', to: '2026-01-01', ids: ['m:b'] })).toEqual(['m:b']);
     // An id that is not stored is not in the snapshot.
-    expect(await ids({ since: 0, until: 0, ids: ['m:x', 'm:c'] })).toEqual(['m:c']);
+    expect(await ids({ from: '2026-01-01', to: '2026-01-01', ids: ['m:x', 'm:c'] })).toEqual([
+      'm:c',
+    ]);
   });
 
   it('gives a deleted meal by id, as stored', async () => {
     const store = await withData();
-    const m = meal('m:50', 50, [ing(water, 100)]);
+    const m = meal('m:50', '2026-11-20T08:00:00.000+01:00', [ing(water, 100)]);
     value(await store.apply({}, { meals: [m] }));
-    const gone = { ...m, deleted_at: 60 };
+    const gone = { ...m, deleted_at: AT };
     value(await store.apply({ meals: [m] }, { meals: [gone] }));
-    expect(value(await store.read({ since: 0, until: 1, ids: ['m:50'] })).meals).toEqual([gone]);
+    expect(
+      value(await store.read({ from: '2000-01-01', to: '2000-01-02', ids: ['m:50'] })).meals,
+    ).toEqual([gone]);
   });
 
   it('gives the whole library with each range, deleted records too', async () => {
     const store = await withData();
-    const gone = { ...bread, deleted_at: 1 };
+    const gone = { ...bread, deleted_at: AT };
     value(await store.apply({ foods: [bread] }, { foods: [gone] }));
-    const s = value(await store.read({ since: 0, until: 1 }));
+    const s = value(await store.read({ from: '2000-01-01', to: '2000-01-02' }));
     expect(s.meals).toEqual([]);
     expect(s.foods.find((f) => f.id === bread.id)).toEqual(gone);
     expect(s.goals).toEqual(snapshot().goals);
   });
 
-  it('gives invalid for a time that is not a safe integer', async () => {
+  it('gives invalid for a date that is not a real YYYY-MM-DD', async () => {
     const store = windowAt();
-    expect(await store.read({ since: 1.5, until: NaN })).toEqual({
+    expect(await store.read({ from: '2026-02-30', to: 20 as never })).toEqual({
       ok: false,
       reason: 'invalid',
-      problems: [
-        'since: must be a time (an integer of milliseconds)',
-        'until: must be a time (an integer of milliseconds)',
-      ],
+      problems: ['from: must be a date (YYYY-MM-DD)', 'to: must be a date (YYYY-MM-DD)'],
     });
   });
 
@@ -470,12 +584,18 @@ describe('read', () => {
     expect(await store.read({})).toEqual({ ok: false, reason: 'damaged' });
     await rawPut('foods', egg);
     value(await store.read({}));
-    await rawPut('meals', meal('m:9', 5, [ing(food('ghost', { kcal: 1 }), 1)]));
+    await rawPut(
+      'meals',
+      meal('m:9', '2026-01-01T08:00:00.000+01:00', [ing(food('ghost', { kcal: 1 }), 1)]),
+    );
     expect(await store.read({})).toEqual({ ok: false, reason: 'damaged' });
     // Only the snapshot is checked: the bad meal is not in this range.
-    value(await store.read({ since: 6 }));
+    value(await store.read({ from: '2026-01-02' }));
     // A meal by id is in the snapshot: it is checked too.
-    expect(await store.read({ since: 6, ids: ['m:9'] })).toEqual({ ok: false, reason: 'damaged' });
+    expect(await store.read({ from: '2026-01-02', ids: ['m:9'] })).toEqual({
+      ok: false,
+      reason: 'damaged',
+    });
   });
 
   it('gives damaged when goals or preferences are not stored', async () => {
@@ -537,8 +657,8 @@ describe('importAll', () => {
   });
 
   it('on an older database: deletes it, and creates it at this version with the records', async () => {
-    await databaseOf030();
-    const store = windowAt({ version: '0.4.0' });
+    await databaseThatFails();
+    const store = windowAt();
     expect(await store.read({})).toEqual({ ok: false, reason: 'damaged' });
     const data = { ...snapshot(), meals: [] };
     value(await store.importAll(data));
@@ -568,8 +688,8 @@ describe('exportAll', () => {
   });
 
   it('gives damaged on an older database', async () => {
-    await databaseOf030();
-    const store = windowAt({ version: '0.4.0' });
+    await databaseThatFails();
+    const store = windowAt();
     expect(await store.exportAll()).toEqual({ ok: false, reason: 'damaged' });
   });
 });
@@ -578,7 +698,7 @@ describe('exportRescue', () => {
   it('gives each data store as stored, with the version, and no problems', async () => {
     const store = await withData();
     const out = value(await store.exportRescue());
-    expect(out.version).toBe('kcal 0.3.3');
+    expect(out.version).toBe('kcal 0.4.0');
     expect(Object.keys(out.stores)).toEqual(['foods', 'meals', 'goals', 'preferences']);
     expect(out.stores.goals).toEqual([snapshot().goals]);
     expect(out.stores.meals).toEqual(snapshot().meals);
@@ -601,14 +721,15 @@ describe('exportRescue', () => {
   it('on an older database: each store at its own version (but secrets), not checked', async () => {
     await rawDb(1, (db) => db.createObjectStore('secrets'));
     await rawPut('secrets', 'key-123', 'gemini');
-    await databaseOf030();
-    const store = windowAt({ version: '0.4.0' });
+    await databaseThatFails();
+    const store = windowAt();
     const out = value(await store.exportRescue());
     expect(out.version).toBe('kcal 0.3.0');
     expect(Object.keys(out.stores).sort()).toEqual(['foods', 'goals', 'meals', 'preferences']);
-    expect(out.stores.meals).toEqual(snapshot().meals);
+    expect(out.stores.meals).toEqual([{ id: 'm:1', consumed_at: 1.5, ingredients: [] }]);
     expect(out.problems).toEqual([
-      'the format kcal 0.3.0 is older, and this app (kcal 0.4.0) does not read it',
+      'the format kcal 0.3.0 is older, and this app (kcal 0.4.0) did not convert it',
+      'meals[m:1]: consumed_at is not a time of 0.3 (an integer of milliseconds)',
     ]);
     expect((await rawRead('foods')).version).toBe(3000);
   });
@@ -625,8 +746,8 @@ describe('reset', () => {
   });
 
   it('on an older database: deletes it, and creates it with fresh data', async () => {
-    await databaseOf030();
-    const store = windowAt({ version: '0.4.0' });
+    await databaseThatFails();
+    const store = windowAt();
     value(await store.reset());
     expect(value(await store.read({})).meals).toEqual([]);
     expect((await rawRead('foods')).version).toBe(4000);
@@ -661,7 +782,7 @@ describe('windows and failures', () => {
 
   it('closes at versionchange, so a newer window can upgrade; then gives newer', async () => {
     const old = await withData();
-    const newer = windowAt({ version: '0.3.4' });
+    const newer = windowAt({ version: '0.4.1' });
     value(await newer.read({}));
     expect(await old.read({})).toEqual({ ok: false, reason: 'newer' });
     expect(await old.exportAll()).toEqual({ ok: false, reason: 'newer' });
@@ -702,7 +823,7 @@ describe('windows and failures', () => {
       return put.apply(this, args);
     });
     const jam = food('jam', { kcal: 250 });
-    const result = await store.apply({}, { foods: [jam], meals: [meal('m:3', 1, [ing(jam, 1)])] });
+    const result = await store.apply({}, { foods: [jam], meals: [meal('m:3', AT, [ing(jam, 1)])] });
     expect(result).toEqual({ ok: false, reason: 'storage', message: 'The disk is full' });
     vi.restoreAllMocks();
     const s = value(await store.read({}));

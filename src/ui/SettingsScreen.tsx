@@ -69,7 +69,7 @@ function Backup() {
       if (!result.ok)
         return report(result) ? undefined : `Could not export: ${failureMessage(result)}`;
       const now = new Date();
-      downloadText(`kcal-backup-${localDate(now)}.json`, backupJson(result.value, now.getTime()));
+      downloadText(`kcal-backup-${localDate(now)}.json`, backupJson(result.value, now));
       return undefined;
     });
 

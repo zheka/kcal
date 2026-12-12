@@ -17,7 +17,8 @@ import { foodsWithBarcode, matchOf } from '../core/foods';
 import { normalizedJson } from '../core/canonical';
 import { draftFoods, handBack, isMealDraft } from '../core/mealDraft';
 import { buildFoodTable, type FoodEntry } from '../core/nutrition';
-import type { Food } from '../core/types';
+import { toTime } from '../core/time';
+import type { Food, Time } from '../core/types';
 import { formName, lookUpBarcode, type LookupResult } from '../data/openFoodFacts';
 import { ConfirmButton } from './ConfirmButton';
 import { dropDraft, eatFood, foodPath, keepDraft, loadDraft, type FoodStart } from './drafts';
@@ -214,7 +215,7 @@ function FoodForm({
     setDraft((d) => ({ ...d, units: d.units.map((u) => (u.id === unit.id ? unit : u)) }));
 
   /** Saves the food as typed, deleted or not; for a meal: hands it back. */
-  function submit(deleted_at: number | undefined) {
+  function submit(deleted_at: Time | undefined) {
     const food = checked();
     if (!food) return;
     if (meal !== undefined) return backToMeal(meal, food.id, food, draft.old);
@@ -360,7 +361,7 @@ function FoodForm({
           onAdd={() =>
             set({ units: [...draft.units, { id: store.newId(), name: '', sizeText: '' }] })
           }
-          onRemove={(id) => setDraft((d) => removeUnit(d, id, Date.now()))}
+          onRemove={(id) => setDraft((d) => removeUnit(d, id, toTime(new Date())))}
           errors={submitted ? errors : new Map()}
           warnings={submitted ? warnings : new Map()}
         />
@@ -382,7 +383,7 @@ function FoodForm({
             class="push-right"
             label="Delete"
             confirmLabel="Tap again to delete"
-            onConfirm={() => submit(Date.now())}
+            onConfirm={() => submit(toTime(new Date()))}
           />
         )}
         {meal === undefined && isDeleted && (

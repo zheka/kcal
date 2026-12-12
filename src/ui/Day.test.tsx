@@ -1,23 +1,24 @@
 import { cleanup, fireEvent, screen, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bread, egg, ing, meal, prefs, water } from '../core/testData';
+import { AT, bread, egg, ing, meal, prefs, water } from '../core/testData';
 import { totalsOf } from '../core/nutrition';
 import type { Snapshot } from '../core/types';
 import { mealSummary } from './MealValues';
 import { clearDrafts, loadDraft } from './drafts';
 import { today } from './router';
 import { startApp } from './testApp';
+import { toTime } from '../core/time';
 
 // Tests run in Europe/Berlin (UTC+1 in November). "Now" is 19:45:12.345 local on Nov 17.
 const NOW = '2026-11-17T18:45:12.345Z';
-const at = (utc: string) => Date.parse(utc);
+const at = (utc: string) => toTime(new Date(utc));
 
 const breakfast = meal('m:breakfast', at('2026-11-17T07:30:41.512Z'), [ing(egg, 2, 'u:egg:L')]);
 const lunch = meal('m:lunch', at('2026-11-17T12:00:00.000Z'), [ing(bread, 100), ing(water, 300)]);
 const yesterday = meal('m:yesterday', at('2026-11-16T08:00:00.000Z'), [ing(egg, 3, 'u:egg:L')]);
 const deleted = {
   ...meal('m:deleted', at('2026-11-17T09:00:00.000Z'), [ing(bread, 500)]),
-  deleted_at: 1,
+  deleted_at: AT,
 };
 
 function data(changes: Partial<Snapshot> = {}): Snapshot {
@@ -108,7 +109,7 @@ describe('quick buttons', () => {
   it('show the preferences, in their order, round or pill-shaped, with their own labels', async () => {
     await startApp(
       data({
-        foods: [water, egg, { ...bread, deleted_at: 1 }],
+        foods: [water, egg, { ...bread, deleted_at: AT }],
         preferences: {
           quick_buttons: [
             { label: '💧', ingredient: ing(water, 250) },
