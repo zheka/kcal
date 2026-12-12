@@ -158,8 +158,10 @@ Each is one transaction on all data stores of `kcal` (`foods`, `meals`, `goals`,
 - **Reset** ("Delete all data"): clears the stores and writes fresh data: water (in ml), no
   goals (`at_least` and `at_most` are `{}`), and preferences with a quick button for 250 ml of
   water and an empty quick button.
-- **Export** gives every record as stored, without the check. Thus, damaged data can be
-  exported too.
+- **Export** gives every record, with the check of a read (below). If a check fails, or the
+  database is older: `damaged`. Thus, each export can be imported.
+- **Rescue export** gives each store as stored, without the check, and the problems that the
+  check finds. It is for damaged data, which export does not give. Import does not take it.
 
 ## Reads
 
@@ -206,10 +208,10 @@ Calls wait for the start.
   written.
 - `unexpected`: any other error, a bug. Nothing is written.
 - `storage` and `unexpected` are for one call: the next call can work.
-- `damaged`: the database is older and not compatible, or a read finds data that fails the
-  check. Export, import and reset still work.
-- **On an older database**, export opens it at its own version and gives each store as
-  stored (but `secrets`), with that version. That export is the start of the move. Import
+- `damaged`: the database is older and not compatible, or a read or an export finds data that
+  fails the check. Rescue export, import and reset still work.
+- **On an older database**, rescue export opens it at its own version and gives each store as
+  stored (but `secrets`), with that version. That rescue export is the start of the move. Import
   first checks all records. Only then does it delete the database, create it at this version
   and write the records. Reset deletes the database and creates it with fresh data.
 
@@ -237,20 +239,23 @@ type Failure =
   | { ok: false; reason: 'newer' | 'damaged' };
 type Conflicts = { foods?: string[]; meals?: string[]; goals?: true; preferences?: true };
 type Result<T = void> = { ok: true; value: T } | Failure;
-type StoredRecords = { version: string; stores: Record<string, unknown[]> }; // as stored
+type RescueData = { version: string; stores: Record<string, unknown[]>; problems: string[] };
 
 interface Store { // never throws
   newId(): string; // for each new record or unit
   read(query: MealQuery): Promise<Result<Snapshot>>; // the range, and the ids
   apply(old: Entities, next: Entities): Promise<Result>; // local
   importAll(all: Snapshot): Promise<Result>; // global
-  exportAll(): Promise<Result<StoredRecords>>; // as stored, not checked
+  exportAll(): Promise<Result<Snapshot>>; // all data, checked; else damaged
+  exportRescue(): Promise<Result<RescueData>>; // as stored, at its version, not checked
   reset(): Promise<Result>; // global
 }
 ```
 
-The store does not read or write files: `importAll` takes records, and `exportAll` gives
-them.
+The store does not read or write files: `importAll` takes records, and `exportAll` and
+`exportRescue` give them. `RescueData.version` is the format of the database (`kcal 0.3.3`).
+`problems` has what the check finds, and is empty if it finds nothing. An older database is
+not checked: its one problem says that its format is older.
 
 ## Settings
 
