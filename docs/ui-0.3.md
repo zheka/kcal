@@ -109,9 +109,10 @@ the port (Later). Dishes ([dishes-and-ai.md](dishes-and-ai.md)) come after the p
     without them.
 - **Failures:** on the first `newer` or `unavailable`, `App` shows a full screen: "Update
   app", or the message and "Try again". Both reload the page. On `damaged`, a full screen says
-  that the data is damaged, with "Download data" (export, as stored), "Import a backup",
-  "Delete all data" (reset) and "Try again". It does not list the problems: the user cannot
-  fix them. A failure of the settings shows only on the screen that needs the setting.
+  that the data is damaged, with "Download for rescue" (rescue export: a rescue file, never a
+  backup), "Import a backup", "Delete all data" (reset) and "Try again". It does not list the
+  problems: the user cannot fix them. A failure of the settings shows only on the screen that
+  needs the setting.
 - **Names:** the forms trim names and labels, and warn about an empty name or one that
   repeats. The store takes any string.
 - **Pickers** show the base unit first, then the named units in their order.

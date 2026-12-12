@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bread, egg, food, snapshot, water } from '../core/testData';
+import { AT, bread, egg, food, snapshot, water } from '../core/testData';
 import type { Snapshot } from '../core/types';
 import { clearDrafts, loadDraft } from './drafts';
 import { route } from './router';
@@ -18,7 +18,7 @@ vi.mock('../barcode', () => ({
 
 const granola = {
   ...food('granola', { kcal: 450, protein_g: 10 }, { barcodes: ['4006040007017'] }),
-  deleted_at: 1,
+  deleted_at: AT,
 };
 const data = (foods = [water, egg, bread, granola]): Snapshot => ({ ...snapshot(), foods });
 const rows = () => screen.getAllByRole('button', { name: /\/ 100/ }).map((b) => b.textContent);

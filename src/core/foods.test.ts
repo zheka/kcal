@@ -8,31 +8,34 @@ import {
   scanMatch,
 } from './foods';
 import { buildFoodTable } from './nutrition';
-import { bread, egg, food, ing, meal, unit, water } from './testData';
+import { AT, bread, egg, food, ing, meal, unit, water } from './testData';
 
 const honey = food('honey', { kcal: 304 }, { units: [unit('honey', 'tsp', 7)] });
 const oats = food('oats with honey', { kcal: 114 }, { units: [unit('oats', 'bowl', 320)] });
 const granola = {
   ...food('granola', { kcal: 450 }, { barcodes: ['4006040007017'] }),
-  deleted_at: 1,
+  deleted_at: AT,
 };
 const jam = food(
   'jam',
   { kcal: 250 },
   {
-    units: [{ ...unit('jam', 'jar', 400), deleted_at: 1 }, unit('jam', 'tsp', 7)],
+    units: [{ ...unit('jam', 'jar', 400), deleted_at: AT }, unit('jam', 'tsp', 7)],
   },
 );
 const table = buildFoodTable([water, egg, bread, honey, oats, granola, jam]);
 const entry = (id: string) => table.get(id)!;
 const meals = [
-  meal('m1', 2000, [ing(egg, 3, 'u:egg:L'), ing(water, 330)]),
-  meal('m2', 1000, [
+  meal('m1', '2026-11-20T09:00:00.000+01:00', [ing(egg, 3, 'u:egg:L'), ing(water, 330)]),
+  meal('m2', '2026-11-20T08:00:00.000+01:00', [
     ing(egg, 2, 'u:egg:L'),
     ing(honey, 2, 'u:honey:tsp'),
     ing(jam, 1, 'u:jam:jar'),
   ]),
-  { ...meal('m3', 3000, [ing(egg, 9, 'u:egg:L'), ing(bread, 1)]), deleted_at: 4000 },
+  {
+    ...meal('m3', '2026-11-20T10:00:00.000+01:00', [ing(egg, 9, 'u:egg:L'), ing(bread, 1)]),
+    deleted_at: AT,
+  },
 ];
 const names = (foods: { label: string }[]) => foods.map((f) => f.label);
 

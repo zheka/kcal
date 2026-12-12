@@ -1,13 +1,14 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { canScan } from '../barcode';
-import { bread, egg, food, snapshot, unit, water } from '../core/testData';
+import { AT, bread, egg, food, snapshot, unit, water } from '../core/testData';
 import type { Food, Snapshot } from '../core/types';
 import { lookUpBarcode, type LookupResult } from '../data/openFoodFacts';
 import type { Store } from '../data/store';
 import { clearDrafts, keepDraft, loadDraft } from './drafts';
 import { route } from './router';
 import { startApp, storedData } from './testApp';
+import { isValidTime } from '../core/time';
 
 // The camera and Open Food Facts are replaced: scanning "reads" `code` at once.
 let code = '4006040002093';
@@ -169,7 +170,7 @@ describe('a stored food', () => {
     await closed();
     const units = (await stored(store, egg.id))!.units;
     expect(units).toEqual([{ ...unit('egg', 'L', 60), deleted_at: units[0]!.deleted_at }]);
-    expect(units[0]!.deleted_at).toBeGreaterThan(0);
+    expect(isValidTime(units[0]!.deleted_at)).toBe(true);
   });
 
   it('deletes the food with two taps, and undeletes it with two taps', async () => {
@@ -178,10 +179,10 @@ describe('a stored food', () => {
     expect(route.value.path).toBe('/food/f%3Aegg');
     click('Tap again to delete');
     await closed();
-    expect((await stored(store, egg.id))!.deleted_at).toBeGreaterThan(0);
+    expect(isValidTime((await stored(store, egg.id))!.deleted_at)).toBe(true);
     cleanup();
 
-    const gone = { ...egg, deleted_at: 5 };
+    const gone = { ...egg, deleted_at: AT };
     const again = await openFood(gone, [water, gone, bread]);
     expect(screen.getByText(/This food is deleted/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
@@ -286,7 +287,7 @@ describe('a scan in a new, empty food form', () => {
 
   it('asks which food when more foods have it, or only deleted ones', async () => {
     code = '4006040007017';
-    const granola = { ...food('granola', { kcal: 450 }, { barcodes: [code] }), deleted_at: 1 };
+    const granola = { ...food('granola', { kcal: 450 }, { barcodes: [code] }), deleted_at: AT };
     await newFood([water, egg, bread, granola]);
     scan();
     const popup = await screen.findByRole('dialog', { name: `Foods with ${code}` });

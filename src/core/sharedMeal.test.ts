@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readShared, type SharedMeal } from './sharedFood';
 import { sharedMealDraft } from './sharedMeal';
-import { bread, egg, water } from './testData';
+import { AT, bread, egg, water } from './testData';
 
 const ids = () => {
   let n = 0;
@@ -89,7 +89,7 @@ describe("a shared meal's draft", () => {
       '"calories_kcal":250,"carbs_g":49',
     );
     expect(sharedMealDraft(meal(same), [bread], MINUTE, ids()).draft.foods).toEqual([]);
-    const deleted = { ...bread, deleted_at: 5 };
+    const deleted = { ...bread, deleted_at: AT };
     const { draft } = sharedMealDraft(meal(sharedBread), [deleted], MINUTE, ids());
     expect(draft.oldFoods).toEqual([deleted]);
     expect(draft.rows[0]!.food_id).toBe(bread.id);

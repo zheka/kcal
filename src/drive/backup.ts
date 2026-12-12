@@ -132,8 +132,13 @@ function parseSetup(text: string | undefined): Setup | undefined {
   };
 }
 
+/** A store failure in words. On damaged data the export fails: no backup goes (the last stays). */
 const storeMessage = (failure: Exclude<Result, { ok: true }>) =>
-  'message' in failure ? failure.message : failure.reason;
+  'message' in failure
+    ? failure.message
+    : failure.reason === 'damaged'
+      ? 'the data is damaged'
+      : failure.reason;
 
 /** A Drive failure, for a tap's message. */
 function driveMessage(failure: DriveFailure): string {
@@ -211,7 +216,11 @@ export function createDriveBackup(options: DriveBackupOptions): DriveBackup {
       const failed = `could not read the data: ${storeMessage(records)}`;
       return void set({ problem: { kind: 'failed', message: failed }, activity: 'idle' });
     }
-    const result = await api.update(token, setup.file.id, backupJson(records.value, now()));
+    const result = await api.update(
+      token,
+      setup.file.id,
+      backupJson(records.value, new Date(now())),
+    );
     set({ activity: 'idle' });
     const current = state.value.setup;
     if (!current?.on || current.file.id !== setup.file.id) return; // stopped or reset meanwhile
@@ -392,7 +401,7 @@ export function createDriveBackup(options: DriveBackupOptions): DriveBackup {
       const seen = writes; // before the read: a write after it stays changed
       const records = await store.exportAll();
       if (!records.ok) return `Could not read the data: ${storeMessage(records)}`;
-      const result = await api.create(token, name, backupJson(records.value, now()));
+      const result = await api.create(token, name, backupJson(records.value, new Date(now())));
       if (!result.ok) return `Could not create the file: ${driveMessage(result)}`;
       set({ needsSignIn: false, problem: undefined });
       await keep({

@@ -4,7 +4,7 @@ import { formatNumber, parseNumber } from './format';
 import { consumedAtFor } from './meals';
 import { buildFoodTable, type FoodTable } from './nutrition';
 import { isValidLocalMinute, localMinuteOf } from './time';
-import type { Entities, Food, Ingredient, Meal, Snapshot } from './types';
+import type { Entities, Food, Ingredient, Meal, Snapshot, Time } from './types';
 
 /**
  * The meal composer's draft (docs/ui-0.3.md, Screens): the meal as typed, and the foods that
@@ -193,7 +193,7 @@ export function readMeal(draft: MealDraft, now: Date): MealCheck {
 }
 
 /** The delete of the stored meal: it gets `deleted_at`; the draft's foods are not saved. */
-export function deleteMeal(draft: MealDraft, now: number): MealSave | undefined {
+export function deleteMeal(draft: MealDraft, now: Time): MealSave | undefined {
   if (!draft.old) return undefined;
   return { old: { meals: [draft.old] }, next: { meals: [{ ...draft.old, deleted_at: now }] } };
 }

@@ -55,6 +55,9 @@ it by its id, and shows the new name after the next backup.
 - **After each write** to the store (a save, an import, Delete all data), "changed" is saved,
   and while working the backup goes 2 seconds after the last write: writes close together make
   one upload. The file gets the same bytes as Export ([backup-format.md](backup-format.md)).
+- **Only a backup that import takes.** Export checks the data. On damaged data it fails, so
+  nothing goes: the Drive file keeps the last good backup, and the backup stays owed. A rescue
+  file (backup-format.md) never goes to Drive.
 - **One file, overwritten.** Drive keeps older versions in the file's version history (about
   30 days or 100 versions).
 - **Never read back.** To restore: download the file from Drive and use Import.

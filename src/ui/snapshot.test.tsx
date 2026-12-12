@@ -76,7 +76,10 @@ function slowStore() {
 
 const withMeals = (...ids: string[]): Result<Snapshot> => ({
   ok: true,
-  value: { ...snapshot(), meals: ids.map((id, i) => meal(id, i, [ing(water, 1)])) },
+  value: {
+    ...snapshot(),
+    meals: ids.map((id, i) => meal(id, `2026-11-20T10:00:0${i}.000+01:00`, [ing(water, 1)])),
+  },
 });
 
 /** Ends a read of the slow store, and lets the probe render. */
@@ -94,10 +97,10 @@ describe('useSnapshot', () => {
 
   it("reads the database: another window's write shows after reload", async () => {
     const store = await withData();
-    show(store, { since: 0 });
+    show(store, { from: '2026-01-01' });
     await waitFor(() => expect(shown()).toBe('m:1,m:2'));
     const other = createStore({ factory });
-    const added = meal('m:3', 1900000000000, [ing(water, 250)]);
+    const added = meal('m:3', '2030-03-17T18:46:40.000+01:00', [ing(water, 250)]);
     expect((await other.apply({}, { meals: [added] })).ok).toBe(true);
     act(() => seen.reload());
     await waitFor(() => expect(shown()).toBe('m:1,m:2,m:3'));
@@ -155,14 +158,14 @@ describe('useSnapshot', () => {
 
   it('reads again for a new query, keeping the snapshot meanwhile; not for the same query in a new object', async () => {
     const { store, queries, ends } = slowStore();
-    const { rerender } = show(store, { since: 0, ids: ['m:1'] });
+    const { rerender } = show(store, { from: '2026-01-01', ids: ['m:1'] });
     await end(ends[0]!, withMeals('m:1'));
-    rerender({ since: 0, ids: ['m:1'] });
+    rerender({ from: '2026-01-01', ids: ['m:1'] });
     expect(queries).toHaveLength(1);
-    rerender({ since: -5, ids: ['m:1'] });
+    rerender({ from: '2025-12-31', ids: ['m:1'] });
     expect(queries).toEqual([
-      { since: 0, ids: ['m:1'] },
-      { since: -5, ids: ['m:1'] },
+      { from: '2026-01-01', ids: ['m:1'] },
+      { from: '2025-12-31', ids: ['m:1'] },
     ]);
     expect(shown()).toBe('m:1');
     await end(ends[1]!, withMeals('m:0', 'm:1'));
@@ -192,7 +195,7 @@ describe('failures for the app', () => {
     show(store);
     await waitFor(() => expect(shown()).toBe('m:1,m:2'));
     // The newer window's open closes this window's connection (versionchange).
-    expect((await createStore({ factory, version: '0.3.4' }).read({})).ok).toBe(true);
+    expect((await createStore({ factory, version: '0.4.1' }).read({})).ok).toBe(true);
     act(() => seen.reload());
     await waitFor(() => {
       expect(fatal.value).toEqual({ ok: false, reason: 'newer' });

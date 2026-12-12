@@ -95,9 +95,12 @@ and time. It has no name; a standalone snack or a single product is a meal too.
   from another day: one minute after that day's last meal, or 12:00 if it has none. The
   date decides which day the meal counts towards; the time orders the meals within the day.
   It is the time the meal is (or will be) eaten, so it can be in the future.
-- **`consumed_at` is a Unix timestamp in ms** (storage.md); the day and time are shown in the
-  device's current time zone. The composer edits only the minute; the hidden seconds keep
-  meals in the same minute in the order they were logged.
+- **`consumed_at` is the local date and time where the meal was eaten, with that place's
+  offset** (storage.md, The data): a meal at 08:30 in Tokyo shows 08:30 on that day, also
+  back home. A new time takes the phone's current zone; a meal whose time is not edited keeps
+  its string, offset too. The composer edits only the minute; the hidden seconds keep meals in
+  the same minute in the order they were logged. Within a day, meals are in the order of their
+  local times.
 
 ### Goals
 
@@ -336,8 +339,8 @@ A static PWA with no server (see UI rendering for the choice of Preact):
 
 The data model, each write and read, the checks and the failures are in
 [storage.md](storage.md); the backup file in [backup-format.md](backup-format.md); how the 0.3
-screens read and save, and the failure screens, in [ui-0.3.md](ui-0.3.md). Moves between data
-models: [convert.md](convert.md).
+screens read and save, and the failure screens, in [ui-0.3.md](ui-0.3.md). The converters
+between formats: [convert.md](convert.md).
 
 **Three forms of the data** (agreed, the guiding principle):
 
@@ -355,7 +358,9 @@ forms ──(save: check, convert)──▶ stored data ──(derive)──▶ 
 - **Conversion happens in one place**: form → stored.
 - **No cascading writes**: an edit changes stored data, and everything derived is computed
   again.
-- **Only the stored format is versioned**; forms and computed values can change freely.
+- **Only the stored format is versioned**; forms and computed values can change freely. A
+  change that older data does not fit comes with a converter in the app (other people use
+  kcal): no move by hand, no fresh start.
 - **Size**: meals hold only references and amounts, so the data grows by roughly 0.5–1 MB a
   year.
 - **Sync later**: records have ids and `deleted_at`; sync adds `updated_at`.

@@ -8,7 +8,8 @@ import {
   mealsOn,
   unitOf,
 } from './nutrition';
-import { bread, egg, food, ing, meal, unit, water } from './testData';
+import { AT, bread, egg, food, ing, meal, unit, water } from './testData';
+import { toTime } from './time';
 
 const coffee = food(
   'coffee',
@@ -55,7 +56,7 @@ describe('foods', () => {
       { kcal: 250 },
       {
         units: [
-          { ...unit('jam', 'jar', 400), deleted_at: 1 },
+          { ...unit('jam', 'jar', 400), deleted_at: AT },
           unit('jam', 'tsp', 7),
           unit('jam', '', 20),
         ],
@@ -70,7 +71,7 @@ describe('foods', () => {
   });
 
   it('show a deleted food as deleted: its units are deleted too, without a second label', () => {
-    const gone = { ...egg, deleted_at: 5 };
+    const gone = { ...egg, deleted_at: AT };
     const entry = buildFoodTable([gone]).get(egg.id)!;
     expect(entry.label).toBe('(deleted) egg');
     expect(entry.units.map((u) => u.label)).toEqual(['g', 'L']);
@@ -95,7 +96,7 @@ describe('foods', () => {
 
 describe('meals and days', () => {
   // Europe/Berlin: 07:30 UTC is 08:30 local; 23:30 UTC is 00:30 the next local day.
-  const at = (utc: string) => Date.parse(utc);
+  const at = (utc: string) => toTime(new Date(utc));
   const breakfast = meal('b', at('2026-11-17T07:30:41.512Z'), [
     ing(egg, 2, 'u:egg:L'),
     ing(water, 330),
@@ -104,7 +105,7 @@ describe('meals and days', () => {
   const lateSnack = meal('s', at('2026-11-17T23:30:00.000Z'), [ing(egg, 1, 'u:egg:L')]);
   const deleted = {
     ...meal('d', at('2026-11-17T13:00:00.000Z'), [ing(bread, 500)]),
-    deleted_at: 9,
+    deleted_at: AT,
   };
   const meals = [lateSnack, lunch, deleted, breakfast];
 

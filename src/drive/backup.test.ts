@@ -143,7 +143,10 @@ describe('Drive backup: set up', () => {
     expect(await drive.create(ME, ' mine ')).toBeUndefined();
     const [token, name, text] = api.create.mock.calls[0]!;
     expect([token, name]).toEqual(['fresh', 'mine.json']);
-    expect(JSON.parse(text)).toMatchObject({ exported_at: NOW, version: 'kcal 0.3.3' });
+    expect(JSON.parse(text)).toMatchObject({
+      exported_at: '2026-11-28T20:45:03.207+01:00', // NOW, in Europe/Berlin
+      version: 'kcal 0.4.0',
+    });
     expect(kept()).toEqual(setup({ last_backup_at: NOW }));
     expect(view(drive)).toMatchObject({ kind: 'working', status: 'ok' });
   });
@@ -219,6 +222,23 @@ describe('Drive backup: working', () => {
     );
     await write(store);
     await vi.waitFor(() => expect(view(drive)).toMatchObject({ status: 'ok' }));
+  });
+
+  it('on damaged data: nothing goes up, the Drive file stays, the backup stays owed', async () => {
+    raw = { ...raw, exportAll: async () => ({ ok: false, reason: 'damaged' }) };
+    const { drive, api, kept } = setupWith({
+      token: 't',
+      saved: setup({ changed_since_last_backup: true }),
+    });
+    await drive.start();
+    await vi.waitFor(() =>
+      expect(view(drive)).toMatchObject({
+        status: 'failed',
+        message: 'could not read the data: the data is damaged',
+      }),
+    );
+    expect(api.update).not.toHaveBeenCalled();
+    expect(kept()?.changed_since_last_backup).toBe(true);
   });
 
   it('backs up a write that came during an upload', async () => {

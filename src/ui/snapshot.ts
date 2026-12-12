@@ -66,7 +66,7 @@ export function useSnapshot(query: MealQuery): SnapshotState {
   }, [store]);
 
   // A new query is a new read; the same query in a new object is not.
-  const key = JSON.stringify([query.since, query.until, query.ids]);
+  const key = JSON.stringify([query.from, query.to, query.ids]);
   useEffect(() => reload(), [key, reload]);
 
   // A layout effect: its cleanup runs also if the screen closes before its effects run.

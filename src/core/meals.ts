@@ -1,6 +1,6 @@
 import { mealsOn } from './nutrition';
-import { atLocalMinute, localDate, localMinute, localMinuteOf } from './time';
-import type { Meal } from './types';
+import { atLocalMinute, localDate, localMinute, localMinuteOf, toTime } from './time';
+import type { Meal, Time } from './types';
 
 /**
  * When a new meal on `date` is consumed, by default, as a local minute: now when `date` is
@@ -20,10 +20,12 @@ export function defaultMealMinute(meals: readonly Meal[], date: string, now: Dat
 }
 
 /**
- * The stored time of a meal set to a local minute. An edited meal keeps its seconds and
- * milliseconds; a new one takes them from now, so meals of the same minute keep the order they
- * were logged in. A new meal at the current minute gets the exact moment.
+ * The stored time of a meal set to a local minute. An edited meal whose minute is the same
+ * keeps its time, offset too. Otherwise the time is in the device's zone: an edited meal keeps
+ * its seconds and milliseconds; a new one takes them from now, so meals of the same minute keep
+ * the order they were logged in. A new meal at the current minute gets the exact moment.
  */
-export function consumedAtFor(local: string, existing: Meal | undefined, now: Date): number {
-  return atLocalMinute(local, existing ? new Date(existing.consumed_at) : now);
+export function consumedAtFor(local: string, existing: Meal | undefined, now: Date): Time {
+  if (existing && localMinuteOf(existing.consumed_at) === local) return existing.consumed_at;
+  return atLocalMinute(local, existing ? existing.consumed_at : toTime(now));
 }

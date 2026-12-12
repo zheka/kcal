@@ -1,4 +1,5 @@
 import { NUTRIENTS, type Base, type Nutrient } from '../config';
+import { compareCodeUnits } from './canonical';
 import { THOUSANDTHS, thousandths } from './decimal';
 import { localDateOf } from './time';
 import type { Food, Ingredient, Meal, Nutrients } from './types';
@@ -164,9 +165,12 @@ export function mealDate(meal: Meal): string {
   return localDateOf(meal.consumed_at);
 }
 
-/** Meals in time order, then by id (as the store gives them). */
+/**
+ * Meals in `consumed_at` order as strings (local date, then local time), then by id: the order
+ * of the store and of the backup.
+ */
 export function byTime(a: Meal, b: Meal): number {
-  return a.consumed_at - b.consumed_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return compareCodeUnits(a.consumed_at, b.consumed_at) || compareCodeUnits(a.id, b.id);
 }
 
 /** The meals that are not deleted: deleted meals are not shown and not counted. */

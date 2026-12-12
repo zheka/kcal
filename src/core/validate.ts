@@ -1,3 +1,4 @@
+import { isValidTime } from './time';
 import { NUTRIENT_FIELDS, type Entities, type Food } from './types';
 
 /**
@@ -76,11 +77,11 @@ class Checker {
     }
   }
 
-  /** A time: a safe integer, where given. */
+  /** A time (`YYYY-MM-DDTHH:mm:ss.sss±HH:MM`), where given. */
   time(rec: Rec, key: string, where: string): void {
     const value = rec[key];
-    if (value !== undefined && !Number.isSafeInteger(value)) {
-      this.problem(where, `${key} must be a time (an integer of milliseconds)`);
+    if (value !== undefined && !isValidTime(value)) {
+      this.problem(where, `${key} must be a time (YYYY-MM-DDTHH:mm:ss.sss±HH:MM)`);
     }
   }
 

@@ -66,16 +66,20 @@ test('damaged data: download it, then delete it, and the app starts again', asyn
 
   const notice = page.getByRole('dialog', { name: 'The data is damaged' });
   await expect(notice).toBeVisible();
-  await expectActionsOnScreen(page, ['Download data', 'Delete all data', 'Try again']);
+  await expectActionsOnScreen(page, ['Download for rescue', 'Delete all data', 'Try again']);
   await expectOnScreen(page.getByText('Import a backup', { exact: true }));
 
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download data' }).click();
+  await page.getByRole('button', { name: 'Download for rescue' }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toMatch(/^kcal-backup-\d{4}-\d{2}-\d{2}\.json$/);
+  expect(file.suggestedFilename()).toMatch(/^kcal-rescue-\d{4}-\d{2}-\d{2}\.json$/);
   const chunks = await (await file.createReadStream()).toArray();
-  const backup = JSON.parse(Buffer.concat(chunks).toString()) as { foods: unknown[] };
-  expect(backup.foods).toContainEqual({ id: 'bad', name: 5 });
+  const rescue = JSON.parse(Buffer.concat(chunks).toString()) as {
+    stores: { foods: unknown[] };
+    problems: string[];
+  };
+  expect(rescue.stores.foods).toContainEqual({ id: 'bad', name: 5 });
+  expect(rescue.problems.length).toBeGreaterThan(0);
 
   await page.getByRole('button', { name: 'Delete all data' }).click();
   await page.getByRole('button', { name: 'Tap again to delete all data' }).click();

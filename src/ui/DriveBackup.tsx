@@ -1,6 +1,6 @@
 import { createContext } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
-import { localDate, localMinuteOf } from '../core/time';
+import { localDate, localMinute } from '../core/time';
 import type { DriveFile } from '../drive/api';
 import {
   FILE_NAME,
@@ -18,7 +18,7 @@ export const DriveContext = createContext<DriveBackup | null>(null);
 
 /** When a backup was: "today 14:03", or "2026-11-27 14:03". */
 export function when(ms: number, now = new Date()): string {
-  const [date, time] = localMinuteOf(ms).split('T') as [string, string];
+  const [date, time] = localMinute(new Date(ms)).split('T') as [string, string];
   return date === localDate(now) ? `today ${time}` : `${date} ${time}`;
 }
 

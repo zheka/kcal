@@ -1,7 +1,8 @@
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
+import { toTime } from '../src/core/time';
 
 /**
- * A realistic day for layout tests, as the 0.3 store keeps it (docs/storage.md): goals,
+ * A realistic day for layout tests, as the store keeps it (docs/storage.md): goals,
  * twelve foods (food in g, drinks in ml, a beer), one deleted food and one deleted unit, seven
  * meals and drinks today, and the two quick buttons of a new database.
  */
@@ -12,7 +13,7 @@ export function sampleData(now: Date): {
   preferences: object;
 } {
   const at = (h: number, m: number) =>
-    new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 7, 123).getTime();
+    toTime(new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 7, 123));
   const food = (
     id: string,
     name: string,
@@ -30,7 +31,7 @@ export function sampleData(now: Date): {
     ...(unit_id && { unit_id }),
     amount,
   });
-  const meal = (id: string, consumed_at: number, ingredients: object[]) => ({
+  const meal = (id: string, consumed_at: string, ingredients: object[]) => ({
     id,
     consumed_at,
     ingredients,

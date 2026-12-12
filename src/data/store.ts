@@ -1,7 +1,10 @@
-import { compareCodeUnits, normalizedJson } from '../core/canonical';
+import { normalizedJson } from '../core/canonical';
+import { byTime } from '../core/nutrition';
+import { isValidDate } from '../core/time';
 import type { Entities, Food, Ingredient, Meal, Snapshot } from '../core/types';
 import { checkEntities, checkParents, checkUnitsKept } from '../core/validate';
 import { fromDbVersion, isCompatible, parseSemver, toDbVersion, versionTag } from '../core/version';
+import { converterFor, type Converter } from './convert';
 
 /**
  * The store: the only user of the IndexedDB database `kcal` (docs/storage.md). One function for
@@ -10,10 +13,13 @@ import { fromDbVersion, isCompatible, parseSemver, toDbVersion, versionTag } fro
  */
 
 /** The format version of the stored data and of the backup. */
-export const FORMAT_VERSION = '0.3.3';
+export const FORMAT_VERSION = '0.4.0';
 
-/** The meals of a read: those of the range (since included, until not), and those with the ids. */
-export type MealQuery = { since?: number; until?: number; ids?: string[] };
+/**
+ * The meals of a read: those of the range of local dates (`from` included, `to` not: each meal
+ * whose `consumed_at` starts with a date in it), and those with the ids.
+ */
+export type MealQuery = { from?: string; to?: string; ids?: string[] };
 export type Conflicts = { foods?: string[]; meals?: string[]; goals?: true; preferences?: true };
 export type Failure =
   | { ok: false; reason: 'conflict'; conflicts: Conflicts }
@@ -21,14 +27,16 @@ export type Failure =
   | { ok: false; reason: 'storage' | 'unavailable' | 'unexpected'; message: string }
   | { ok: false; reason: 'newer' | 'damaged' };
 export type Result<T = void> = { ok: true; value: T } | Failure;
-export type StoredRecords = { version: string; stores: Record<string, unknown[]> }; // as stored
+/** A rescue export: each store as stored, at the database's version, and the check's problems. */
+export type RescueData = { version: string; stores: Record<string, unknown[]>; problems: string[] };
 
 export interface Store {
   newId(): string;
   read(query: MealQuery): Promise<Result<Snapshot>>;
   apply(old: Entities, next: Entities): Promise<Result>;
   importAll(all: Snapshot): Promise<Result>;
-  exportAll(): Promise<Result<StoredRecords>>;
+  exportAll(): Promise<Result<Snapshot>>;
+  exportRescue(): Promise<Result<RescueData>>;
   reset(): Promise<Result>;
 }
 
@@ -186,11 +194,11 @@ function checkOld(old: unknown, next: Entities): string[] {
   return problems;
 }
 
-/** That the query's times are times, and its ids non-empty strings. */
+/** That the query's dates are real dates, and its ids non-empty strings. */
 function checkQuery(query: MealQuery): string[] {
-  const problems = (['since', 'until'] as const)
-    .filter((k) => query[k] !== undefined && !Number.isSafeInteger(query[k]))
-    .map((k) => `${k}: must be a time (an integer of milliseconds)`);
+  const problems = (['from', 'to'] as const)
+    .filter((k) => query[k] !== undefined && !isValidDate(query[k]!))
+    .map((k) => `${k}: must be a date (YYYY-MM-DD)`);
   const { ids } = query as { ids?: unknown };
   if (ids === undefined) return problems;
   if (!Array.isArray(ids)) return [...problems, 'ids: must be a list'];
@@ -199,10 +207,6 @@ function checkQuery(query: MealQuery): string[] {
   });
   return problems;
 }
-
-/** Meals in consumed_at order, then id: the order of a snapshot. */
-const byTimeThenId = (a: Meal, b: Meal) =>
-  a.consumed_at - b.consumed_at || compareCodeUnits(a.id, b.id);
 
 /** The checks of a whole snapshot (read, import): shapes, then references. */
 function checkSnapshot(data: unknown, where: string): string[] {
@@ -221,6 +225,17 @@ function checkSnapshot(data: unknown, where: string): string[] {
   ];
 }
 
+/** All data of the stores, in snapshot order. Not checked: the shapes are those stored. */
+async function readAll(tx: IDBTransaction): Promise<Snapshot> {
+  const [foods, meals, goals, preferences] = await Promise.all([
+    done(tx.objectStore('foods').getAll()),
+    done(tx.objectStore('meals').getAll()),
+    done(tx.objectStore('goals').get(ONE)),
+    done(tx.objectStore('preferences').get(ONE)),
+  ]);
+  return { foods, meals, goals, preferences };
+}
+
 const failure = {
   newer: { ok: false, reason: 'newer' } as const,
   damaged: { ok: false, reason: 'damaged' } as const,
@@ -229,9 +244,29 @@ const failure = {
 };
 const OK: Result = { ok: true, value: undefined };
 
-/** What the start gave: an open database, an older one that is not compatible, or a failure. */
+/**
+ * What the start gave: an open database, an older one whose upgrade failed (with why), or a
+ * failure.
+ */
 type State =
-  { kind: 'open'; db: IDBDatabase } | { kind: 'older' } | { kind: 'failed'; failure: Failure };
+  | { kind: 'open'; db: IDBDatabase }
+  | { kind: 'older'; problems: string[] }
+  | { kind: 'failed'; failure: Failure };
+
+/**
+ * The upgrade of an older database that is not compatible, in its versionchange transaction:
+ * converts all records, checks them as import does, and writes them. Gives the problems that
+ * stop it; then the caller aborts the upgrade, and the database stays as it was.
+ */
+async function convertAll(tx: IDBTransaction, converter: Converter): Promise<string[]> {
+  const converted = converter(await readAll(tx));
+  if (!converted.ok) return converted.problems;
+  const problems = checkSnapshot(converted.value, 'data');
+  if (problems.length > 0) return problems;
+  for (const store of DATA_STORES) tx.objectStore(store).clear();
+  writeAll(tx, converted.value as Snapshot);
+  return [];
+}
 
 export function createStore(options: StoreOptions = {}): Store {
   const factory = options.factory ?? indexedDB;
@@ -251,7 +286,8 @@ export function createStore(options: StoreOptions = {}): Store {
   /** Opens `kcal` at this version. A new database gets `initial`, or fresh data. */
   function open(initial?: Snapshot): Promise<State> {
     return new Promise((resolve) => {
-      let older = false;
+      /** Why the upgrade of an older database stopped. */
+      let older: string[] | undefined;
       let request: IDBOpenDBRequest;
       try {
         request = factory.open(name, version);
@@ -269,8 +305,28 @@ export function createStore(options: StoreOptions = {}): Store {
         } else if (isCompatible(fromDbVersion(event.oldVersion), semver)) {
           createSchema(db, tx);
         } else {
-          older = true;
-          tx.abort();
+          const oldTag = versionTag(fromDbVersion(event.oldVersion));
+          const stop = (problems: string[]) => {
+            older = [
+              `the format ${oldTag} is older, and this app (${ownTag}) did not convert it`,
+              ...problems,
+            ];
+            try {
+              tx.abort();
+            } catch {
+              // already finished or aborted
+            }
+          };
+          const converter = converterFor(fromDbVersion(event.oldVersion));
+          if (!converter) {
+            stop(['this app has no converter for it']);
+            return;
+          }
+          createSchema(db, tx);
+          convertAll(tx, converter).then(
+            (problems) => problems.length > 0 && stop(problems),
+            (error: unknown) => stop([`the upgrade failed: ${String(error)}`]),
+          );
         }
       };
       request.onsuccess = () => {
@@ -285,7 +341,7 @@ export function createStore(options: StoreOptions = {}): Store {
       request.onerror = (event) => {
         event.preventDefault();
         const error = request.error;
-        if (older) resolve({ kind: 'older' });
+        if (older) resolve({ kind: 'older', problems: older });
         else if (error?.name === 'VersionError')
           resolve({ kind: 'failed', failure: failure.newer });
         else
@@ -351,17 +407,19 @@ export function createStore(options: StoreOptions = {}): Store {
         if (s.kind === 'failed') return s.failure;
         if (s.kind === 'older') return failure.damaged;
 
-        const { since, until } = query;
+        // The index is by the string: a time on a date sorts after the date itself and before
+        // the next date, so the dates bound the range.
+        const { from, to } = query;
         const ids = [...new Set(query.ids ?? [])];
-        const empty = since !== undefined && until !== undefined && since >= until;
+        const empty = from !== undefined && to !== undefined && from >= to;
         const keys = empty
           ? undefined
-          : since !== undefined && until !== undefined
-            ? IDBKeyRange.bound(since, until, false, true)
-            : since !== undefined
-              ? IDBKeyRange.lowerBound(since)
-              : until !== undefined
-                ? IDBKeyRange.upperBound(until, true)
+          : from !== undefined && to !== undefined
+            ? IDBKeyRange.bound(from, to, false, true)
+            : from !== undefined
+              ? IDBKeyRange.lowerBound(from)
+              : to !== undefined
+                ? IDBKeyRange.upperBound(to, true)
                 : undefined;
         const data = await inTransaction(s.db, 'readonly', async (tx) => {
           const meals = tx.objectStore('meals');
@@ -386,7 +444,7 @@ export function createStore(options: StoreOptions = {}): Store {
         });
         const { sort, ...snapshot } = data;
         if (checkSnapshot(snapshot, 'snapshot').length > 0) return failure.damaged;
-        if (sort) snapshot.meals.sort(byTimeThenId);
+        if (sort) snapshot.meals.sort(byTime);
         return { ok: true, value: snapshot as Snapshot };
       }),
 
@@ -478,14 +536,29 @@ export function createStore(options: StoreOptions = {}): Store {
       guarded(async () => {
         const s = await current();
         if (s.kind === 'failed') return s.failure;
+        if (s.kind === 'older') return failure.damaged;
+        const all = await inTransaction(s.db, 'readonly', readAll);
+        if (checkSnapshot(all, 'data').length > 0) return failure.damaged;
+        all.meals.sort(byTime);
+        return { ok: true, value: all };
+      }),
+
+    exportRescue: () =>
+      guarded(async () => {
+        const s = await current();
+        if (s.kind === 'failed') return s.failure;
         if (s.kind === 'open') {
-          const stores = await inTransaction(s.db, 'readonly', async (tx) => {
+          const { stores, all } = await inTransaction(s.db, 'readonly', async (tx) => {
             const lists = await Promise.all(
               DATA_STORES.map((n) => done(tx.objectStore(n).getAll())),
             );
-            return Object.fromEntries(DATA_STORES.map((n, i) => [n, lists[i]!]));
+            return {
+              stores: Object.fromEntries(DATA_STORES.map((n, i) => [n, lists[i]!])),
+              all: await readAll(tx),
+            };
           });
-          return { ok: true, value: { version: ownTag, stores } };
+          const problems = checkSnapshot(all, 'data');
+          return { ok: true, value: { version: ownTag, stores, problems } };
         }
         // An older database: at its own version, each store as stored (but `secrets`).
         const db = await done(factory.open(name));
@@ -494,7 +567,8 @@ export function createStore(options: StoreOptions = {}): Store {
           const tx = db.transaction(names, 'readonly');
           const lists = await Promise.all(names.map((n) => done(tx.objectStore(n).getAll())));
           const stores = Object.fromEntries(names.map((n, i) => [n, lists[i]!]));
-          return { ok: true, value: { version: versionTag(fromDbVersion(db.version)), stores } };
+          const old = versionTag(fromDbVersion(db.version));
+          return { ok: true, value: { version: old, stores, problems: s.problems } };
         } finally {
           db.close();
         }

@@ -7,6 +7,7 @@ import type {
   Nutrients,
   Preferences,
   Snapshot,
+  Time,
 } from './types';
 
 /**
@@ -31,9 +32,12 @@ export function ing(f: Food, amount: number, unit_id?: string): Ingredient {
   return unit_id === undefined ? { food_id: f.id, amount } : { food_id: f.id, unit_id, amount };
 }
 
-export function meal(id: string, consumed_at: number, ingredients: Ingredient[]): Meal {
+export function meal(id: string, consumed_at: Time, ingredients: Ingredient[]): Meal {
   return { id, consumed_at, ingredients };
 }
+
+/** A time for tests where only its being a time matters (a `deleted_at`). */
+export const AT = '2026-11-20T10:00:00.000+01:00';
 
 export const water = food('water', { kcal: 0, water_ml: 100 }, { is_base_in_ml: true });
 export const egg = food(
@@ -59,8 +63,11 @@ export function snapshot(): Snapshot {
     goals: { at_least: { protein_g: 100 }, at_most: { kcal: 2000, protein_g: 180 } },
     preferences: prefs(),
     meals: [
-      meal('m:1', 1795895103207, [ing(egg, 2, 'u:egg:L'), ing(bread, 1, 'u:bread:slice')]),
-      meal('m:2', 1795899000000, [ing(water, 330)]),
+      meal('m:1', '2026-11-28T17:25:03.207+01:00', [
+        ing(egg, 2, 'u:egg:L'),
+        ing(bread, 1, 'u:bread:slice'),
+      ]),
+      meal('m:2', '2026-11-28T18:30:00.000+01:00', [ing(water, 330)]),
     ],
   };
 }
