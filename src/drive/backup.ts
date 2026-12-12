@@ -132,8 +132,13 @@ function parseSetup(text: string | undefined): Setup | undefined {
   };
 }
 
+/** A store failure in words. On damaged data the export fails: no backup goes (the last stays). */
 const storeMessage = (failure: Exclude<Result, { ok: true }>) =>
-  'message' in failure ? failure.message : failure.reason;
+  'message' in failure
+    ? failure.message
+    : failure.reason === 'damaged'
+      ? 'the data is damaged'
+      : failure.reason;
 
 /** A Drive failure, for a tap's message. */
 function driveMessage(failure: DriveFailure): string {

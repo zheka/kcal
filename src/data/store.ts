@@ -21,14 +21,16 @@ export type Failure =
   | { ok: false; reason: 'storage' | 'unavailable' | 'unexpected'; message: string }
   | { ok: false; reason: 'newer' | 'damaged' };
 export type Result<T = void> = { ok: true; value: T } | Failure;
-export type StoredRecords = { version: string; stores: Record<string, unknown[]> }; // as stored
+/** A rescue export: each store as stored, at the database's version, and the check's problems. */
+export type RescueData = { version: string; stores: Record<string, unknown[]>; problems: string[] };
 
 export interface Store {
   newId(): string;
   read(query: MealQuery): Promise<Result<Snapshot>>;
   apply(old: Entities, next: Entities): Promise<Result>;
   importAll(all: Snapshot): Promise<Result>;
-  exportAll(): Promise<Result<StoredRecords>>;
+  exportAll(): Promise<Result<Snapshot>>;
+  exportRescue(): Promise<Result<RescueData>>;
   reset(): Promise<Result>;
 }
 
@@ -219,6 +221,17 @@ function checkSnapshot(data: unknown, where: string): string[] {
     ...parents.missing.map((id) => `food ${id}: used, but not in the data`),
     ...parents.problems,
   ];
+}
+
+/** All data of the stores, in snapshot order. Not checked: the shapes are those stored. */
+async function readAll(tx: IDBTransaction): Promise<Snapshot> {
+  const [foods, meals, goals, preferences] = await Promise.all([
+    done(tx.objectStore('foods').getAll()),
+    done(tx.objectStore('meals').getAll()),
+    done(tx.objectStore('goals').get(ONE)),
+    done(tx.objectStore('preferences').get(ONE)),
+  ]);
+  return { foods, meals, goals, preferences };
 }
 
 const failure = {
@@ -478,14 +491,29 @@ export function createStore(options: StoreOptions = {}): Store {
       guarded(async () => {
         const s = await current();
         if (s.kind === 'failed') return s.failure;
+        if (s.kind === 'older') return failure.damaged;
+        const all = await inTransaction(s.db, 'readonly', readAll);
+        if (checkSnapshot(all, 'data').length > 0) return failure.damaged;
+        all.meals.sort(byTimeThenId);
+        return { ok: true, value: all };
+      }),
+
+    exportRescue: () =>
+      guarded(async () => {
+        const s = await current();
+        if (s.kind === 'failed') return s.failure;
         if (s.kind === 'open') {
-          const stores = await inTransaction(s.db, 'readonly', async (tx) => {
+          const { stores, all } = await inTransaction(s.db, 'readonly', async (tx) => {
             const lists = await Promise.all(
               DATA_STORES.map((n) => done(tx.objectStore(n).getAll())),
             );
-            return Object.fromEntries(DATA_STORES.map((n, i) => [n, lists[i]!]));
+            return {
+              stores: Object.fromEntries(DATA_STORES.map((n, i) => [n, lists[i]!])),
+              all: await readAll(tx),
+            };
           });
-          return { ok: true, value: { version: ownTag, stores } };
+          const problems = checkSnapshot(all, 'data');
+          return { ok: true, value: { version: ownTag, stores, problems } };
         }
         // An older database: at its own version, each store as stored (but `secrets`).
         const db = await done(factory.open(name));
@@ -494,7 +522,11 @@ export function createStore(options: StoreOptions = {}): Store {
           const tx = db.transaction(names, 'readonly');
           const lists = await Promise.all(names.map((n) => done(tx.objectStore(n).getAll())));
           const stores = Object.fromEntries(names.map((n, i) => [n, lists[i]!]));
-          return { ok: true, value: { version: versionTag(fromDbVersion(db.version)), stores } };
+          const old = versionTag(fromDbVersion(db.version));
+          const problems = [
+            `the format ${old} is older, and this app (${ownTag}) does not read it`,
+          ];
+          return { ok: true, value: { version: old, stores, problems } };
         } finally {
           db.close();
         }

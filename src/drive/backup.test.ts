@@ -221,6 +221,23 @@ describe('Drive backup: working', () => {
     await vi.waitFor(() => expect(view(drive)).toMatchObject({ status: 'ok' }));
   });
 
+  it('on damaged data: nothing goes up, the Drive file stays, the backup stays owed', async () => {
+    raw = { ...raw, exportAll: async () => ({ ok: false, reason: 'damaged' }) };
+    const { drive, api, kept } = setupWith({
+      token: 't',
+      saved: setup({ changed_since_last_backup: true }),
+    });
+    await drive.start();
+    await vi.waitFor(() =>
+      expect(view(drive)).toMatchObject({
+        status: 'failed',
+        message: 'could not read the data: the data is damaged',
+      }),
+    );
+    expect(api.update).not.toHaveBeenCalled();
+    expect(kept()?.changed_since_last_backup).toBe(true);
+  });
+
   it('backs up a write that came during an upload', async () => {
     const { drive, store, api } = setupWith({ token: 't', saved: setup() });
     let release!: () => void;

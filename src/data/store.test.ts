@@ -548,36 +548,68 @@ describe('importAll', () => {
 });
 
 describe('exportAll', () => {
-  it('gives each data store as stored, with the version', async () => {
+  it('gives all data, checked, meals in consumed_at order', async () => {
     const store = await withData();
     const out = value(await store.exportAll());
+    expect(out.goals).toEqual(snapshot().goals);
+    expect(out.preferences).toEqual(snapshot().preferences);
+    expect(out.meals).toEqual(snapshot().meals);
+    expect(out.foods.map((f) => f.id).sort()).toEqual(
+      snapshot()
+        .foods.map((f) => f.id)
+        .sort(),
+    );
+  });
+
+  it('gives damaged on data that fails the check', async () => {
+    const store = await withData();
+    await rawPut('foods', { ...egg, units: 'none' });
+    expect(await store.exportAll()).toEqual({ ok: false, reason: 'damaged' });
+  });
+
+  it('gives damaged on an older database', async () => {
+    await databaseOf030();
+    const store = windowAt({ version: '0.4.0' });
+    expect(await store.exportAll()).toEqual({ ok: false, reason: 'damaged' });
+  });
+});
+
+describe('exportRescue', () => {
+  it('gives each data store as stored, with the version, and no problems', async () => {
+    const store = await withData();
+    const out = value(await store.exportRescue());
     expect(out.version).toBe('kcal 0.3.3');
     expect(Object.keys(out.stores)).toEqual(['foods', 'meals', 'goals', 'preferences']);
     expect(out.stores.goals).toEqual([snapshot().goals]);
     expect(out.stores.meals).toEqual(snapshot().meals);
+    expect(out.problems).toEqual([]);
   });
 
-  it('gives damaged data too, without the check; never secrets', async () => {
+  it('gives damaged data too, with its problems; never secrets', async () => {
     await rawDb(1, (db) => db.createObjectStore('secrets'));
     await rawPut('secrets', 'key-123', 'gemini');
     const store = await withData();
     const bad = { ...egg, units: 'none' };
     await rawPut('foods', bad);
     expect(await store.read({})).toEqual({ ok: false, reason: 'damaged' });
-    const out = value(await store.exportAll());
+    const out = value(await store.exportRescue());
     expect(out.stores.foods).toContainEqual(bad);
     expect(out.stores).not.toHaveProperty('secrets');
+    expect(out.problems.length).toBeGreaterThan(0);
   });
 
-  it('on an older database: each store at its own version (but secrets)', async () => {
+  it('on an older database: each store at its own version (but secrets), not checked', async () => {
     await rawDb(1, (db) => db.createObjectStore('secrets'));
     await rawPut('secrets', 'key-123', 'gemini');
     await databaseOf030();
     const store = windowAt({ version: '0.4.0' });
-    const out = value(await store.exportAll());
+    const out = value(await store.exportRescue());
     expect(out.version).toBe('kcal 0.3.0');
     expect(Object.keys(out.stores).sort()).toEqual(['foods', 'goals', 'meals', 'preferences']);
     expect(out.stores.meals).toEqual(snapshot().meals);
+    expect(out.problems).toEqual([
+      'the format kcal 0.3.0 is older, and this app (kcal 0.4.0) does not read it',
+    ]);
     expect((await rawRead('foods')).version).toBe(3000);
   });
 });
@@ -633,6 +665,7 @@ describe('windows and failures', () => {
     value(await newer.read({}));
     expect(await old.read({})).toEqual({ ok: false, reason: 'newer' });
     expect(await old.exportAll()).toEqual({ ok: false, reason: 'newer' });
+    expect(await old.exportRescue()).toEqual({ ok: false, reason: 'newer' });
   });
 
   it('gives unavailable after the browser closes the connection, on each call', async () => {

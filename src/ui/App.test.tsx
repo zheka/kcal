@@ -4,7 +4,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { snapshot } from '../core/testData';
-import { backupJson, readBackup } from '../data/backup';
+import { backupJson, readBackup, rescueJson } from '../data/backup';
 import { createStore, type Result, type Store } from '../data/store';
 import { updateApp } from '../pwa';
 import { App } from './App';
@@ -120,7 +120,7 @@ describe('failures for the app', () => {
       await screen.findByRole('dialog', { name: 'Saved by a newer version of the app' }),
     ).toBeTruthy();
     expect(screen.queryByText('Library')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Download data' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Download for rescue' })).toBeNull();
     click('Update app');
     expect(updateApp).toHaveBeenCalledOnce();
   });
@@ -143,7 +143,7 @@ describe('failures for the app', () => {
   it('damaged: from a read of a screen, a full screen without the problems', async () => {
     start(storeWith({ read: () => Promise.resolve({ ok: false, reason: 'damaged' }) }), '/');
     expect(await screen.findByRole('dialog', { name: 'The data is damaged' })).toBeTruthy();
-    for (const name of ['Download data', 'Delete all data', 'Try again']) {
+    for (const name of ['Download for rescue', 'Delete all data', 'Try again']) {
       expect(screen.getByRole('button', { name })).toBeTruthy();
     }
     expect(screen.getByLabelText('Import a backup')).toBeTruthy();
@@ -168,24 +168,24 @@ describe('damaged: the actions', () => {
       fireEvent.change(input);
     });
 
-  it('Download data saves the data as stored, as kcal-backup-<date>.json', async () => {
-    const records = { version: 'kcal 0.3.3', stores: { foods: [{ id: 1 }] } };
-    const exportAll = vi.fn(() => Promise.resolve({ ok: true as const, value: records }));
-    showDamaged(storeWith({ exportAll }));
-    click('Download data');
+  it('Download for rescue saves the rescue export as kcal-rescue-<date>.json', async () => {
+    const rescue = { version: 'kcal 0.3.3', stores: { foods: [{ id: 1 }] }, problems: ['bad'] };
+    const exportRescue = vi.fn(() => Promise.resolve({ ok: true as const, value: rescue }));
+    showDamaged(storeWith({ exportRescue }));
+    click('Download for rescue');
     await waitFor(() => expect(downloadText).toHaveBeenCalledOnce());
     const [name, text] = vi.mocked(downloadText).mock.calls[0]!;
-    expect(name).toMatch(/^kcal-backup-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(name).toMatch(/^kcal-rescue-\d{4}-\d{2}-\d{2}\.json$/);
     const exportedAt = (JSON.parse(text) as { exported_at: number }).exported_at;
-    expect(text).toBe(backupJson(records, exportedAt));
+    expect(text).toBe(rescueJson(rescue, exportedAt));
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it('Download data shows why it failed', async () => {
-    const exportAll = () =>
+  it('Download for rescue shows why it failed', async () => {
+    const exportRescue = () =>
       Promise.resolve({ ok: false as const, reason: 'unexpected' as const, message: 'a bug' });
-    showDamaged(storeWith({ exportAll }));
-    click('Download data');
+    showDamaged(storeWith({ exportRescue }));
+    click('Download for rescue');
     expect(await screen.findByText('Could not download the data: a bug')).toBeTruthy();
   });
 
@@ -193,18 +193,7 @@ describe('damaged: the actions', () => {
     const importAll = vi.fn(() => Promise.resolve(OK));
     showDamaged(storeWith({ importAll }));
     const s = snapshot();
-    const file = backupJson(
-      {
-        version: 'kcal 0.3.3',
-        stores: {
-          foods: s.foods,
-          meals: s.meals,
-          goals: [s.goals],
-          preferences: [s.preferences],
-        },
-      },
-      1,
-    );
+    const file = backupJson(s, 1);
     await chooseFile(file);
     await waitFor(() => expect(reload).toHaveBeenCalledOnce());
     expect(importAll).toHaveBeenCalledWith(value(readBackup(file)));

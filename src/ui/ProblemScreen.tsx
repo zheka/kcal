@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { localDate } from '../core/time';
-import { backupJson, readBackup } from '../data/backup';
+import { readBackup, rescueJson } from '../data/backup';
 import type { Store } from '../data/store';
 import { updateApp } from '../pwa';
 import { ConfirmButton } from './ConfirmButton';
@@ -21,7 +21,7 @@ interface Props {
 /**
  * The full screen of a failure for the app (docs/ui-0.3.md, Failures), in place of the screens.
  * Newer: update the app; the data is not touched. Unavailable: the message, and try again.
- * Damaged: download the data, import a backup, delete all data, or try again.
+ * Damaged: download it for rescue, import a backup, delete all data, or try again.
  */
 export function ProblemScreen({
   failure,
@@ -89,10 +89,10 @@ function Damaged({ store, reload }: { store: Store; reload: () => void }) {
 
   const download = () =>
     run(async () => {
-      const result = await store.exportAll();
+      const result = await store.exportRescue();
       if (!result.ok) return `Could not download the data: ${failureMessage(result)}`;
       const now = new Date();
-      downloadText(`kcal-backup-${localDate(now)}.json`, backupJson(result.value, now.getTime()));
+      downloadText(`kcal-rescue-${localDate(now)}.json`, rescueJson(result.value, now.getTime()));
       return undefined;
     });
 
@@ -118,7 +118,8 @@ function Damaged({ store, reload }: { store: Store; reload: () => void }) {
     <NoticeScreen title="The data is damaged">
       <p>
         Some saved data failed its check, so the app can’t use it. Nothing has been changed.
-        Download the data to keep a copy, then import a backup, or delete all data to start again.
+        Download it for rescue to keep a copy, then import a backup, or delete all data to start
+        again.
       </p>
       <div class="actions column">
         <button
@@ -127,7 +128,7 @@ function Damaged({ store, reload }: { store: Store; reload: () => void }) {
           disabled={busy}
           onClick={() => void download()}
         >
-          Download data
+          Download for rescue
         </button>
         <label class="button file">
           Import a backup

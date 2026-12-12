@@ -3,16 +3,10 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import { bread, egg, ing, meal, snapshot, water } from '../core/testData';
 import type { Snapshot } from '../core/types';
-import { backupJson, readBackup } from './backup';
-import { createStore, type Result, type StoredRecords } from './store';
+import { backupJson, readBackup, rescueJson } from './backup';
+import { createStore, type Result } from './store';
 
 const AT = 1795895103207;
-
-/** The records that `exportAll` gives for a snapshot. */
-const records = (s: Snapshot): StoredRecords => ({
-  version: 'kcal 0.3.3',
-  stores: { foods: s.foods, meals: s.meals, goals: [s.goals], preferences: [s.preferences] },
-});
 
 function value<T>(result: Result<T>): T {
   if (!result.ok) throw new Error(`not ok: ${JSON.stringify(result)}`);
@@ -27,7 +21,7 @@ describe('backupJson', () => {
       goals: { at_least: {}, at_most: { kcal: 2000 } },
       preferences: { quick_buttons: [{ label: '🍽️' }] },
     };
-    expect(backupJson(records(s), AT)).toBe(`{
+    expect(backupJson(s, AT)).toBe(`{
   "exported_at": ${AT},
   "foods": [
     {
@@ -81,7 +75,7 @@ describe('backupJson', () => {
       goals: { at_least: {}, at_most: {} },
       preferences: { quick_buttons: [] },
     };
-    expect(JSON.parse(backupJson(records(empty), AT))).toEqual({
+    expect(JSON.parse(backupJson(empty, AT))).toEqual({
       ...empty,
       exported_at: AT,
       version: 'kcal 0.3.3',
@@ -91,8 +85,8 @@ describe('backupJson', () => {
   it('gives the same bytes for the same data in another order; keeps the order of user lists', () => {
     const s = snapshot();
     const shuffled: Snapshot = { ...s, foods: s.foods.toReversed(), meals: s.meals.toReversed() };
-    expect(backupJson(records(shuffled), AT)).toBe(backupJson(records(s), AT));
-    const doc = JSON.parse(backupJson(records(s), AT));
+    expect(backupJson(shuffled, AT)).toBe(backupJson(s, AT));
+    const doc = JSON.parse(backupJson(s, AT));
     expect(doc.foods.map((f: { id: string }) => f.id)).toEqual(['f:bread', 'f:egg', 'f:water']);
     expect(doc.meals[0].ingredients).toEqual(s.meals[0]!.ingredients);
   });
@@ -100,36 +94,35 @@ describe('backupJson', () => {
   it('orders meals by consumed_at, then id, by code unit', () => {
     const at = (id: string, t: number) => meal(id, t, []);
     const s = { ...snapshot(), meals: [at('m:b', 2), at('m:Z', 2), at('m:a', 1), at('m:c', 10)] };
-    const ids = JSON.parse(backupJson(records(s), AT)).meals.map((m: { id: string }) => m.id);
+    const ids = JSON.parse(backupJson(s, AT)).meals.map((m: { id: string }) => m.id);
     expect(ids).toEqual(['m:a', 'm:Z', 'm:b', 'm:c']);
   });
+});
 
-  it('writes damaged data as it is', () => {
-    const stores = {
-      foods: [{ name: 'no id' }, egg, 7],
-      meals: [{ id: 'm:x' }, meal('m:1', 1, [])],
-      goals: [],
-      preferences: [],
-    };
-    const doc = JSON.parse(backupJson({ version: 'kcal 0.3.3', stores }, AT));
-    expect(doc.foods).toEqual([egg, { name: 'no id' }, 7]);
-    expect(doc.meals).toEqual([meal('m:1', 1, []), { id: 'm:x' }]);
-    expect(doc).not.toHaveProperty('goals');
+describe('rescueJson', () => {
+  it('writes the stores as stored, the problems and the version, in canonical JSON', () => {
+    const stores = { foods: [{ name: 'no id' }, egg, 7], meals: [], goals: [], preferences: [] };
+    const rescue = { version: 'kcal 0.3.3', stores, problems: ['food 7: bad'] };
+    const text = rescueJson(rescue, AT);
+    expect(text.endsWith('}\n')).toBe(true);
+    expect(Object.keys(JSON.parse(text))).toEqual(['exported_at', 'problems', 'stores', 'version']);
+    expect(JSON.parse(text)).toEqual({ exported_at: AT, ...rescue });
   });
 
-  it('writes an older database as its stores, with its version', () => {
-    const stores = { products: [{ id: 'p' }], settings: [{}] };
-    expect(JSON.parse(backupJson({ version: 'kcal 0.2.0', stores }, AT))).toEqual({
-      exported_at: AT,
-      stores,
-      version: 'kcal 0.2.0',
+  it('is refused by import', () => {
+    const stores = { foods: [], meals: [], goals: [], preferences: [] };
+    const text = rescueJson({ version: 'kcal 0.3.3', stores, problems: [] }, AT);
+    expect(readBackup(text)).toEqual({
+      ok: false,
+      reason: 'invalid',
+      problems: ['this file is not a backup: it is a rescue file of damaged data'],
     });
   });
 });
 
 describe('readBackup', () => {
   const file = (patch: Record<string, unknown> = {}) =>
-    JSON.stringify({ ...JSON.parse(backupJson(records(snapshot()), AT)), ...patch });
+    JSON.stringify({ ...JSON.parse(backupJson(snapshot(), AT)), ...patch });
 
   it('gives the records of a file', () => {
     const { meals, goals, preferences } = snapshot();

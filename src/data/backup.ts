@@ -1,12 +1,12 @@
 import { canonicalJson, compareCodeUnits } from '../core/canonical';
-import type { Snapshot } from '../core/types';
+import type { Food, Meal, Snapshot } from '../core/types';
 import { compareSemver, isCompatible, parseSemver, parseVersionTag } from '../core/version';
-import { FORMAT_VERSION, type Result, type StoredRecords } from './store';
+import { FORMAT_VERSION, type RescueData, type Result } from './store';
 
 /**
  * The backup file (docs/backup-format.md): written from the records that `exportAll` gives,
  * and read into the records that `importAll` takes. The records themselves are checked by the
- * store, not here.
+ * store, not here. Also the rescue file of damaged data, which is never read.
  */
 
 const OWN = parseSemver(FORMAT_VERSION)!;
@@ -17,50 +17,31 @@ const FIELDS = ['exported_at', 'foods', 'goals', 'meals', 'preferences', 'versio
 type Rec = Record<string, unknown>;
 const isRecord = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/**
- * The list in a fixed order: by `key`, then by id, by code unit. A record without a key (only
- * in damaged data) goes after the others, in its stored order.
- */
-function ordered(list: unknown[], key: (r: Rec) => number | string | undefined): unknown[] {
-  const id = (r: unknown) => (isRecord(r) && typeof r.id === 'string' ? r.id : undefined);
-  const keyOf = (r: unknown) => (isRecord(r) ? key(r) : undefined);
-  const compare = (a: unknown, b: unknown): number => {
-    const ka = keyOf(a);
-    const kb = keyOf(b);
-    if (ka === undefined || kb === undefined)
-      return (ka === undefined ? 1 : 0) - (kb === undefined ? 1 : 0);
-    const byKey =
-      typeof ka === 'number' && typeof kb === 'number'
-        ? ka - kb
-        : compareCodeUnits(String(ka), String(kb));
-    return byKey || compareCodeUnits(id(a) ?? '', id(b) ?? '');
-  };
-  return list.toSorted(compare);
-}
-
-const byId = (r: Rec) => (typeof r.id === 'string' ? r.id : undefined);
-const byTime = (r: Rec) => (Number.isFinite(r.consumed_at) ? (r.consumed_at as number) : undefined);
+const byId = (a: Food, b: Food) => compareCodeUnits(a.id, b.id);
+const byTime = (a: Meal, b: Meal) => a.consumed_at - b.consumed_at || compareCodeUnits(a.id, b.id);
 
 /**
- * The backup file of the records: canonical JSON, the same bytes for the same data but
- * `exported_at`. Damaged data is written as it is. An older database (another version) is
- * written as `{ exported_at, stores, version }`, each store as stored: the start of a move by
- * hand.
+ * The backup file of checked data (`exportAll`): canonical JSON, the same bytes for the same
+ * data but `exported_at`. Damaged data never gets here: it goes to `rescueJson`.
  */
-export function backupJson(records: StoredRecords, exportedAt: number): string {
-  const version = parseVersionTag(records.version);
-  const { stores } = records;
-  if (!version || compareSemver(version, OWN) !== 0) {
-    return canonicalJson({ exported_at: exportedAt, stores, version: records.version });
-  }
+export function backupJson(data: Snapshot, exportedAt: number): string {
   return canonicalJson({
     exported_at: exportedAt,
-    foods: ordered(stores.foods ?? [], byId),
-    goals: stores.goals?.[0],
-    meals: ordered(stores.meals ?? [], byTime),
-    preferences: stores.preferences?.[0],
-    version: records.version,
+    foods: data.foods.toSorted(byId),
+    goals: data.goals,
+    meals: data.meals.toSorted(byTime),
+    preferences: data.preferences,
+    version: `kcal ${FORMAT_VERSION}`,
   });
+}
+
+/**
+ * The rescue file of a rescue export (docs/backup-format.md, The rescue file): each store as
+ * stored, at the database's version, and the check's problems. Import refuses it.
+ */
+export function rescueJson(rescue: RescueData, exportedAt: number): string {
+  const { problems, stores, version } = rescue;
+  return canonicalJson({ exported_at: exportedAt, problems, stores, version });
 }
 
 const invalid = (problems: string[]): Result<never> => ({ ok: false, reason: 'invalid', problems });
@@ -77,6 +58,9 @@ export function readBackup(text: string): Result<Snapshot> {
     return invalid([`not JSON: ${(error as Error).message}`]);
   }
   if (!isRecord(doc)) return invalid(['the file must have a JSON object']);
+  if (doc.stores !== undefined) {
+    return invalid(['this file is not a backup: it is a rescue file of damaged data']);
+  }
 
   if (doc.version === undefined) return invalid(['no version: this is not a kcal file']);
   const version = parseVersionTag(doc.version);
