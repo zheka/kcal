@@ -1,6 +1,6 @@
 # kcal backup format
 
-The format of kcal's backup file: `kcal 0.3.3`. Status (2026-11-28): **proposed, not built.**
+The format of kcal's backup file: `kcal 0.4.0`. Status (2026-11-28): **proposed, not built.**
 The records and their rules are in [storage.md](storage.md#the-data). This document tells only
 how a backup is written and read.
 
@@ -13,6 +13,7 @@ how a backup is written and read.
 | `0.3.1` | nutrients may have `salt_g`                                                                     |
 | `0.3.2` | nutrients may have `alcohol_g`                                                                  |
 | `0.3.3` | preferences may have `hidden_nutrients`                                                         |
+| `0.4.0` | times are ISO 8601 strings with an offset, no longer Unix milliseconds                          |
 
 ## Purpose
 
@@ -28,16 +29,17 @@ how a backup is written and read.
 
 ```json
 {
-  "exported_at": 1795895103207,
+  "exported_at": "2026-12-12T19:05:03.207+01:00",
   "foods": [],
   "goals": { "at_least": {}, "at_most": {} },
   "meals": [],
   "preferences": { "quick_buttons": [] },
-  "version": "kcal 0.3.3"
+  "version": "kcal 0.4.0"
 }
 ```
 
-- `exported_at`: when the backup was written. Import does not use it.
+- `exported_at`: when the backup was written, a time (storage.md), in the phone's zone then.
+  Import does not use it.
 - `version`: `kcal <semver>`. It marks the file as kcal data and versions its format. It is
   not the version of the app.
 - The other fields are the records of [storage.md](storage.md#the-data), deleted records too.
@@ -50,7 +52,7 @@ how a backup is written and read.
   | List                                    | Order                                    |
   | --------------------------------------- | ---------------------------------------- |
   | `foods`                                 | by `id`                                  |
-  | `meals`                                 | by `consumed_at`, then `id`              |
+  | `meals`                                 | by `consumed_at` as a string, then `id`  |
   | `units`, `ingredients`, `quick_buttons` | as the user put them (the order is data) |
   | `barcodes`                              | as stored                                |
 
@@ -60,7 +62,9 @@ how a backup is written and read.
 - **Each list is written, also when it is empty.** An optional field that is not given is
   not written.
 - **JSON, UTF-8, 2-space indentation, a final newline.**
-- **Times** are as stored: Unix timestamps in milliseconds.
+- **Times** are as stored: ISO 8601 strings with an offset
+  (`2026-12-12T08:30:15.123+01:00`). A script reads the local date from the first 10
+  characters, and the moment with any ISO 8601 parser.
 
 ## Reading (import)
 
@@ -77,7 +81,10 @@ how a backup is written and read.
   field `stores`.
 - **Version:** the app accepts a compatible version up to its own
   ([storage.md](storage.md#start-and-failures)). A newer file says "update the app". An older
-  file that is not compatible is refused: its data moves by hand ([convert.md](convert.md)).
+  file that is not compatible goes through the converter of its version
+  ([storage.md](storage.md#converters), [convert.md](convert.md)) before the store checks its
+  records; the problems of a converter refuse the file, as the check's do. A version with no
+  converter (`0.2` and older) is refused.
 
 ## The rescue file
 
@@ -87,10 +94,10 @@ and the Drive backup never writes it.
 
 ```json
 {
-  "exported_at": 1795895103207,
+  "exported_at": "2026-12-12T19:05:03.207+01:00",
   "problems": ["food f7: used, but not in the data"],
   "stores": { "foods": [], "goals": [], "meals": [], "preferences": [] },
-  "version": "kcal 0.3.3"
+  "version": "kcal 0.4.0"
 }
 ```
 

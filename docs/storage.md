@@ -58,19 +58,19 @@ Food:
   barcodes: [string]
   label: NutritionLabel
   units: [FoodUnit]        # named units, in their order (the order is data)
-  deleted_at?: number
+  deleted_at?: Time
 
 FoodUnit:
   id: string
   name: string             # "": no word ("1 cannoli"), as opposed to "1 mini cannoli"
   amount_in_base: number
-  deleted_at?: number
+  deleted_at?: Time
 
 Meal:
   id: string
-  consumed_at: number
+  consumed_at: Time
   ingredients: [Ingredient]
-  deleted_at?: number
+  deleted_at?: Time
 
 Ingredient:
   food_id: string
@@ -88,13 +88,25 @@ Preferences:               # one record
 QuickButton:
   label: string
   ingredient?: Ingredient  # omitted: an empty meal
+
+Time: string               # "2026-12-12T08:30:15.123+01:00" (below)
 ```
 
 - **Names:** stored fields are snake_case. A boolean starts with `is_`. A reference is
   `<entity>_id`. Ids come from the store's `newId()`, so each is unique: the rest of the app
-  does not know how they are made (UUIDs). A time is an integer Unix timestamp in
-  milliseconds (`Date.now()`, `date.getTime()`; back with `new Date(ms)`): `consumed_at`,
-  `deleted_at`, and `exported_at` (backup) and `since`/`until` (reads) too.
+  does not know how they are made (UUIDs). A time is named `<event>_at`: `consumed_at`,
+  `deleted_at`, and `exported_at` (backup).
+- **A time** is an ISO 8601 string with milliseconds and an offset,
+  `YYYY-MM-DDTHH:mm:ss.sss±HH:MM`: the local date and time where it happened, and the offset of
+  that place then. A new time takes the phone's zone at that moment (`toTime(date)` in
+  `src/core/time.ts`). Thus, a meal stays at 08:30 on its day after a trip or a change of
+  clocks.
+  - **Its local date is its first 10 characters**, and its local time is the rest up to the
+    offset: the app reads both from the string, never through the phone's zone.
+  - **Its moment** is `Date.parse(time)`: for durations and for "now".
+  - **The store orders times as strings**: by local date, then local time. Two times of one
+    day in two zones are thus in the order of their clocks, not of their moments.
+  - UTC is `+00:00`, never `Z`, so each moment in one place has one string.
 - **Base.** A food has one base: g or ml. Its label gives values for 100 of it. Its units give
   their size in it (`slice`: 30): an ingredient is `amount × amount_in_base` of the base, with
   1 for the base unit. A change of `is_base_in_ml` is a relabel: no number changes. Two bases
@@ -108,18 +120,20 @@ QuickButton:
 - **Names are free text.** The store does not check names and labels (of foods, units and
   quick buttons): any string is valid, `""` too.
 - **Shapes:** a record has only the fields of its type, each of its type. Each number is
-  finite (not `NaN` or `Infinity`), and each time is a safe integer
-  (`Number.isSafeInteger`). Each amount is more than 0: `amount` and `amount_in_base`. A meal
+  finite (not `NaN` or `Infinity`). Each time has the form above, with a real date and time
+  (no `2026-02-30`, no `24:00`) and an offset from `-12:00` to `+14:00` (`-00:00` is
+  `+00:00`). Each amount is more than 0: `amount` and `amount_in_base`. A meal
   can have no ingredients. The store keeps each number as given: precision and rounding are
   for the callers. Each id and each reference (`food_id`, `unit_id`), where given, is a
   non-empty string; so is each barcode. A field whose value is `undefined` is not given.
 - **Nothing is unique but ids.** Names, barcodes, and foods in a meal can repeat.
 - **Nutrients:** each value is 0 or more, or not given. A new nutrient is a new optional
   field (a patch: older records do not have it). Removing a nutrient is not compatible: a new
-  minor, and a move (`convert.md`).
+  minor, and a converter (`convert.md`).
 - **Goals:** a nutrient in `at_least` and `at_most` is a range, with `at_least ≤ at_most`.
   There are no past goals: the goals apply to every day, past days too.
-- **Indexes:** `foods.barcodes` and `meals.consumed_at`.
+- **Indexes:** `foods.barcodes` and `meals.consumed_at` (by the string: local date, then
+  local time).
 
 ## Local changes
 
@@ -169,11 +183,13 @@ A read is one read-only transaction. It gives a **snapshot**: the whole library,
 meals of a query. Thus, each reference in it resolves.
 
 - **Deleted records are in it**, as stored (rule 5): the callers deal with them.
-- **The query** names meals in two ways: a range of two times (`since` included, `until` not;
-  an omitted end is open), and a list of ids. The snapshot has the meals of the range and the
-  meals with the ids, each once. Thus, a caller can read a meal by its id, on any day. An id
-  that is not stored is not in the snapshot.
-- A time that is not a safe integer, or an id that is not a non-empty string, gives
+- **The query** names meals in two ways: a range of local dates (`from` included, `to` not;
+  an omitted end is open), and a list of ids. The range has each meal whose `consumed_at`
+  starts with a date in it: a day is its meals' local date, whatever zone the phone is in
+  now. The snapshot has the meals of the range and the meals with the ids, each once. Thus, a
+  caller can read a meal by its id, on any day. An id that is not stored is not in the
+  snapshot.
+- A date that is not a real `YYYY-MM-DD`, or an id that is not a non-empty string, gives
   `invalid`.
 - **The store keeps no data.** A caller holds its snapshot. Another window's write shows in
   the next read; a write from an old snapshot gets `conflict`.
@@ -183,20 +199,22 @@ meals of a query. Thus, each reference in it resolves.
 
 ## Start and failures
 
-**The format version** is semver: `kcal 0.3.3`. The backup has it. The IndexedDB version is
-major × 1 000 000 + minor × 1 000 + patch (`0.3.0`: 3000), so each format change makes it
+**The format version** is semver: `kcal 0.4.0`. The backup has it. The IndexedDB version is
+major × 1 000 000 + minor × 1 000 + patch (`0.4.0`: 4000), so each format change makes it
 higher. **Compatible** is the same major, or while `0.x`, the same minor. A new optional field
-(a new nutrient) is a patch; a change that older data does not fit is a new minor.
+(a new nutrient) is a patch; a change that older data does not fit is a new minor, with a
+converter (below).
 
-Open `kcal` at the version of this app. **The app does not convert data:**
+Open `kcal` at the version of this app:
 
 - No database (a new device), or one with no data stores (version 1: 0.2's `kcal`, with only
   `secrets`): the upgrade creates the data stores and writes fresh data (as reset). It does not
   read or remove the old store `secrets`: a cleanup build after the move removes it.
 - An older compatible database: the upgrade adds only what the schema needs (an index). It
   does not change records.
-- An older database with data that is not compatible: the open stops the upgrade, and gives
-  `damaged`. The data moves on the side, by a backup (below).
+- An older database that is not compatible: the upgrade converts it (Converters, below).
+  If it has no converter for that version, or the converter or the check fails, it aborts:
+  the database stays as it was, and calls give `damaged`.
 
 Calls wait for the start.
 
@@ -208,17 +226,29 @@ Calls wait for the start.
   written.
 - `unexpected`: any other error, a bug. Nothing is written.
 - `storage` and `unexpected` are for one call: the next call can work.
-- `damaged`: the database is older and not compatible, or a read or an export finds data that
+- `damaged`: the upgrade of an older database failed, or a read or an export finds data that
   fails the check. Rescue export, import and reset still work.
-- **On an older database**, rescue export opens it at its own version and gives each store as
-  stored (but `secrets`), with that version. That rescue export is the start of the move. Import
-  first checks all records. Only then does it delete the database, create it at this version
-  and write the records. Reset deletes the database and creates it with fresh data.
+- **On an older database** (the upgrade failed), rescue export opens it at its own version and
+  gives each store as stored (but `secrets`), with that version. Import first converts and
+  checks all records. Only then does it delete the database, create it at this version and
+  write the records. Reset deletes the database and creates it with fresh data.
 
-## Moving old data
+## Converters
 
-By hand, once for each version: a backup is converted on the side and imported. What a move
-loses is in `convert.md`.
+Other people use kcal: their data moves to a new format in the app, with no help.
+
+- **One converter for each older minor**, straight to the current format: `0.3` (each `0.3.x`)
+  → `0.4.0`. At each new minor, each converter changes to give the new format, and the last
+  format gets one. Thus, data is converted once, by one function, whatever its version. A
+  version with no converter (`0.2` and older) is not read.
+- **A converter is a pure function** on the records of each store (`foods`, `meals`, `goals`,
+  `preferences`), in `src/data/convert.ts`. It is synchronous, so it runs in a transaction.
+  It fails, with its problems, on a value that it cannot convert. It does not check the rest:
+  the check of this version does, after it.
+- **It runs in two places:** in the upgrade transaction, on the stored records, and in import,
+  on the records of an older backup file. Both write only what passes the check of this
+  version (as import does): in the upgrade, a failure aborts it.
+- **What each converter changes**, and what it makes up, is in `convert.md`.
 
 ## Interfaces
 
@@ -229,9 +259,9 @@ error into a result.
 <!-- prettier-ignore -->
 ```ts
 type Library = { foods: Food[]; goals: Goals; preferences: Preferences }; // foods with their units
-type Snapshot = Library & { meals: Meal[] }; // meals in consumed_at order, then id
+type Snapshot = Library & { meals: Meal[] }; // meals in consumed_at order (as strings), then id
 type Entities = Partial<Snapshot>;
-type MealQuery = { since?: number; until?: number; ids?: string[] }; // since included, until not
+type MealQuery = { from?: string; to?: string; ids?: string[] }; // local dates: from included, to not
 type Failure =
   | { ok: false; reason: 'conflict'; conflicts: Conflicts }
   | { ok: false; reason: 'invalid'; problems: string[] }
@@ -253,7 +283,7 @@ interface Store { // never throws
 ```
 
 The store does not read or write files: `importAll` takes records, and `exportAll` and
-`exportRescue` give them. `RescueData.version` is the format of the database (`kcal 0.3.3`).
+`exportRescue` give them. `RescueData.version` is the format of the database (`kcal 0.4.0`).
 `problems` has what the check finds, and is empty if it finds nothing. An older database is
 not checked: its one problem says that its format is older.
 
@@ -263,6 +293,8 @@ A setting is for this device only, for example the Drive backup's setup. Prefere
 they are in `kcal` and in the backup.
 
 - **Settings are in a separate database**, `kcal-settings`, store `settings`, by name.
+- **A setting is not in the format**: its times (Drive's `last_backup_at`) stay Unix
+  milliseconds, as the inbox's do.
 - **No setting goes out of the device.** Backup and export do not read `kcal-settings`. Import
   and reset do not change it. Thus, nothing secret needs a special rule.
 - **Its schema does not change:** version 1. Thus, a new `kcal` schema does not delete the
